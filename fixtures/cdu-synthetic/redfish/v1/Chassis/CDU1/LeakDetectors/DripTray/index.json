@@ -1,0 +1,17 @@
+{
+  "@odata.type": "#LeakDetector.v1_6_1.LeakDetector",
+  "Id": "DripTray",
+  "Name": "Drip Tray Moisture",
+  "LeakDetectorType": "Moisture",
+  "DetectorState": "OK",
+  "Enabled": true,
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "Chassis",
+  "WarningReactionType": "None",
+  "CriticalReactionType": "None",
+  "ReactionDelaySeconds": 30,
+  "@odata.id": "/redfish/v1/Chassis/CDU1/LeakDetectors/DripTray"
+}

@@ -1,0 +1,67 @@
+{
+  "@odata.type": "#CoolingUnit.v1_6_0.CoolingUnit",
+  "Id": "1",
+  "Name": "Row CDU 1",
+  "EquipmentType": "CDU",
+  "Manufacturer": "Example Cooling",
+  "Model": "CDU-1500",
+  "SerialNumber": "SYN-CDU-0001",
+  "PartNumber": "CDU1500-A",
+  "FirmwareVersion": "2.4.1",
+  "Version": "A2",
+  "CoolingCapacityWatts": 1500000,
+  "RatedThermalLossToAirWatts": 18000,
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK",
+    "HealthRollup": "OK"
+  },
+  "Coolant": {
+    "CoolantType": "Water",
+    "AdditiveName": "Propylene glycol (PG25)",
+    "AdditivePercent": 25,
+    "SpecificHeatkJoulesPerKgK": 3.85,
+    "DensityKgPerCubicMeter": 1042,
+    "ServiceHours": 8210,
+    "RatedServiceHours": 43800
+  },
+  "PrimaryCoolantConnectors": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/PrimaryCoolantConnectors"
+  },
+  "SecondaryCoolantConnectors": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/SecondaryCoolantConnectors"
+  },
+  "Pumps": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps"
+  },
+  "Filters": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Filters"
+  },
+  "Reservoirs": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Reservoirs"
+  },
+  "LeakDetection": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/LeakDetection"
+  },
+  "EnvironmentMetrics": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/EnvironmentMetrics"
+  },
+  "Links": {
+    "Chassis": [
+      {
+        "@odata.id": "/redfish/v1/Chassis/CDU1"
+      }
+    ],
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/CDU1"
+      }
+    ]
+  },
+  "Actions": {
+    "#CoolingUnit.SetMode": {
+      "target": "/redfish/v1/ThermalEquipment/CDUs/1/Actions/CoolingUnit.SetMode"
+    }
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1"
+}

@@ -1,0 +1,69 @@
+{
+  "@odata.type": "#SensorCollection.SensorCollection",
+  "Id": "Sensors",
+  "Name": "Sensors",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimarySupplyTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryFlow"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimarySupplyPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryHeatLoad"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondarySupplyTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryReturnTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryDeltaTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryFlow"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondarySupplyPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryReturnPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryDeltaPressure"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryHeatLoad"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/AmbientTemp"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/AmbientHumidity"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/ReservoirLevel"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/FilterDeltaPressure"
+    }
+  ],
+  "Members@odata.count": 20,
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors"
+}

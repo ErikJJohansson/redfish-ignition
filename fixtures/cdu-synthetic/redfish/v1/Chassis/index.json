@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#ChassisCollection.ChassisCollection",
+  "Id": "Chassis",
+  "Name": "Chassis",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Chassis/CDU1"
+    }
+  ],
+  "Members@odata.count": 1,
+  "@odata.id": "/redfish/v1/Chassis"
+}

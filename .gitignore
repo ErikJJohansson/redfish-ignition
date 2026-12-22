@@ -1,0 +1,16 @@
+target/
+*.class
+*.jar
+*.modl
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.DS_Store
+# Local-only privacy patterns (see scripts/privacy-scan.sh). Never commit.
+.privacy-patterns
+# Local device inventories, captures and credentials never belong in the tree.
+*.local.csv
+captures/

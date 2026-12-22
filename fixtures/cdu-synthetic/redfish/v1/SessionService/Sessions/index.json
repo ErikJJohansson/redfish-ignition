@@ -1,0 +1,8 @@
+{
+  "@odata.type": "#SessionCollection.SessionCollection",
+  "Id": "Sessions",
+  "Name": "Sessions",
+  "Members": [],
+  "Members@odata.count": 0,
+  "@odata.id": "/redfish/v1/SessionService/Sessions"
+}

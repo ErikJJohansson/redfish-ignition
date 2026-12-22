@@ -1,0 +1,36 @@
+{
+  "@odata.type": "#LeakDetection.v1_2_0.LeakDetection",
+  "Id": "LeakDetection",
+  "Name": "Leak Detection",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "LeakDetectorGroups": [
+    {
+      "GroupName": "CDU internal",
+      "Status": {
+        "Health": "OK"
+      },
+      "HumidityPercent": {
+        "Reading": 38,
+        "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/AmbientHumidity"
+      },
+      "Detectors": [
+        {
+          "DataSourceUri": "/redfish/v1/Chassis/CDU1/LeakDetectors/DripTray",
+          "DeviceName": "Drip Tray Moisture",
+          "DetectorState": "OK",
+          "PhysicalContext": "Chassis"
+        },
+        {
+          "DataSourceUri": "/redfish/v1/Chassis/CDU1/LeakDetectors/Overflow",
+          "DeviceName": "Reservoir Overflow",
+          "DetectorState": "OK",
+          "PhysicalContext": "Chassis"
+        }
+      ]
+    }
+  ],
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/LeakDetection"
+}

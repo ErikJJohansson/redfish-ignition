@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "PrimaryDeltaPressure",
+  "Name": "Primary Delta Pressure",
+  "ReadingType": "PressurekPa",
+  "Reading": 130,
+  "ReadingUnits": "kPa",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "Chassis",
+  "SensingInterval": "PT2S",
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaPressure"
+}

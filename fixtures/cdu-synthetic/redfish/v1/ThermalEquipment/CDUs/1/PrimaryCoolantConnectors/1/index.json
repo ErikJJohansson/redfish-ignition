@@ -1,0 +1,54 @@
+{
+  "@odata.type": "#CoolantConnector.v1_5_0.CoolantConnector",
+  "Id": "1",
+  "Name": "Facility (primary) connection",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "CoolantConnectorType": "Pair",
+  "Coolant": {
+    "CoolantType": "Water",
+    "AdditivePercent": 0,
+    "SpecificHeatkJoulesPerKgK": 4.18,
+    "DensityKgPerCubicMeter": 998
+  },
+  "RatedFlowLitersPerMinute": 2600,
+  "RatedPressurekPa": 1000,
+  "FlowLitersPerMinute": {
+    "Reading": 2118,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryFlow"
+  },
+  "SupplyTemperatureCelsius": {
+    "Reading": 21,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimarySupplyTemp"
+  },
+  "ReturnTemperatureCelsius": {
+    "Reading": 29,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnTemp"
+  },
+  "DeltaTemperatureCelsius": {
+    "Reading": 8,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaTemp"
+  },
+  "SupplyPressurekPa": {
+    "Reading": 780,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimarySupplyPressure"
+  },
+  "ReturnPressurekPa": {
+    "Reading": 650,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnPressure"
+  },
+  "DeltaPressurekPa": {
+    "Reading": 130,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaPressure"
+  },
+  "HeatRemovedkW": {
+    "Reading": 1184,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryHeatLoad"
+  },
+  "ValvePositionPercent": {
+    "Reading": 64
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/PrimaryCoolantConnectors/1"
+}

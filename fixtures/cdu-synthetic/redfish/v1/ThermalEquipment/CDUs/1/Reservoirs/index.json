@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#ReservoirCollection.ReservoirCollection",
+  "Id": "Reservoirs",
+  "Name": "Reservoirs",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Reservoirs/1"
+    }
+  ],
+  "Members@odata.count": 1,
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Reservoirs"
+}

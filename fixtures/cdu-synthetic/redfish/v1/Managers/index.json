@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#ManagerCollection.ManagerCollection",
+  "Id": "Managers",
+  "Name": "Managers",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Managers/CDU1"
+    }
+  ],
+  "Members@odata.count": 1,
+  "@odata.id": "/redfish/v1/Managers"
+}

@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#CoolantConnectorCollection.CoolantConnectorCollection",
+  "Id": "SecondaryCoolantConnectors",
+  "Name": "Secondary Coolant Connectors",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/SecondaryCoolantConnectors/1"
+    }
+  ],
+  "Members@odata.count": 1,
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/SecondaryCoolantConnectors"
+}

@@ -1,0 +1,20 @@
+{
+  "@odata.type": "#EnvironmentMetrics.v1_7_0.EnvironmentMetrics",
+  "Id": "EnvironmentMetrics",
+  "Name": "Environment Metrics",
+  "TemperatureCelsius": {
+    "Reading": 26.5,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/AmbientTemp"
+  },
+  "HumidityPercent": {
+    "Reading": 38,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/AmbientHumidity"
+  },
+  "PowerWatts": {
+    "Reading": 28400
+  },
+  "EnergykWh": {
+    "Reading": 198420.5
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/EnvironmentMetrics"
+}

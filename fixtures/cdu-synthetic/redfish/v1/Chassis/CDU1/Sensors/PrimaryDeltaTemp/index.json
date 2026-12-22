@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "PrimaryDeltaTemp",
+  "Name": "Primary Delta Temperature",
+  "ReadingType": "Temperature",
+  "Reading": 8.0,
+  "ReadingUnits": "Cel",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "Chassis",
+  "SensingInterval": "PT2S",
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryDeltaTemp"
+}

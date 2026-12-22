@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#PumpCollection.PumpCollection",
+  "Id": "Pumps",
+  "Name": "Pumps",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps/1"
+    },
+    {
+      "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps/2"
+    }
+  ],
+  "Members@odata.count": 2,
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps"
+}

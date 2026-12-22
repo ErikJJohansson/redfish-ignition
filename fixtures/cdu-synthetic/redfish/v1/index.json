@@ -1,0 +1,38 @@
+{
+  "@odata.type": "#ServiceRoot.v1_22_0.ServiceRoot",
+  "Id": "RootService",
+  "Name": "CDU Redfish Service",
+  "RedfishVersion": "1.20.0",
+  "UUID": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  "ProtocolFeaturesSupported": {
+    "FilterQuery": false,
+    "SelectQuery": true,
+    "ExcerptQuery": true,
+    "OnlyMemberQuery": true,
+    "ExpandQuery": {
+      "Links": true,
+      "NoLinks": true,
+      "ExpandAll": true,
+      "Levels": true,
+      "MaxLevels": 4
+    }
+  },
+  "ThermalEquipment": {
+    "@odata.id": "/redfish/v1/ThermalEquipment"
+  },
+  "Chassis": {
+    "@odata.id": "/redfish/v1/Chassis"
+  },
+  "Managers": {
+    "@odata.id": "/redfish/v1/Managers"
+  },
+  "SessionService": {
+    "@odata.id": "/redfish/v1/SessionService"
+  },
+  "Links": {
+    "Sessions": {
+      "@odata.id": "/redfish/v1/SessionService/Sessions"
+    }
+  },
+  "@odata.id": "/redfish/v1"
+}

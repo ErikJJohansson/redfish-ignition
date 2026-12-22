@@ -1,0 +1,35 @@
+{
+  "@odata.type": "#Chassis.v1_29_0.Chassis",
+  "Id": "CDU1",
+  "Name": "Row CDU 1 Chassis",
+  "ChassisType": "StandAlone",
+  "Manufacturer": "Example Cooling",
+  "Model": "CDU-1500",
+  "SerialNumber": "SYN-CDU-0001",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Sensors": {
+    "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors"
+  },
+  "LeakDetectors": {
+    "@odata.id": "/redfish/v1/Chassis/CDU1/LeakDetectors"
+  },
+  "EnvironmentMetrics": {
+    "@odata.id": "/redfish/v1/Chassis/CDU1/EnvironmentMetrics"
+  },
+  "Links": {
+    "CoolingUnits": [
+      {
+        "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1"
+      }
+    ],
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/CDU1"
+      }
+    ]
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1"
+}

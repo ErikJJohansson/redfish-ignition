@@ -1,0 +1,21 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "PrimaryReturnPressure",
+  "Name": "Primary Return Pressure",
+  "ReadingType": "PressurekPa",
+  "Reading": 650,
+  "ReadingUnits": "kPa",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "LiquidOutlet",
+  "SensingInterval": "PT2S",
+  "Thresholds": {
+    "UpperCritical": {
+      "Reading": 1100,
+      "Activation": "Increasing"
+    }
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnPressure"
+}

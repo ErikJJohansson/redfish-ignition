@@ -1,0 +1,19 @@
+{
+  "@odata.type": "#Filter.v1_1_1.Filter",
+  "Id": "1",
+  "Name": "Secondary Side Filter",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "ServiceHours": 2210,
+  "RatedServiceHours": 8760,
+  "ServicedDate": "2026-09-01T00:00:00Z",
+  "Replaceable": true,
+  "HotPluggable": false,
+  "DeltaLiquidPressurekPa": {
+    "Reading": 28,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/FilterDeltaPressure"
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Filters/1"
+}

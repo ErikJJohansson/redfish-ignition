@@ -1,0 +1,25 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "SecondarySupplyTemp",
+  "Name": "Secondary Supply Temperature",
+  "ReadingType": "Temperature",
+  "Reading": 32.0,
+  "ReadingUnits": "Cel",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "LiquidOutlet",
+  "SensingInterval": "PT2S",
+  "Thresholds": {
+    "UpperCritical": {
+      "Reading": 38,
+      "Activation": "Increasing"
+    },
+    "LowerCritical": {
+      "Reading": 18,
+      "Activation": "Decreasing"
+    }
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/SecondarySupplyTemp"
+}

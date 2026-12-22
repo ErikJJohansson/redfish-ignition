@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.redfishignition</groupId>
+    <artifactId>redfish-ignition-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>redfish-core</artifactId>
+  <name>Redfish Ignition - core</name>
+  <description>
+    Redfish client, discovery, poll engine and curated liquid-cooling
+    model. No Ignition dependencies: this module must be testable with
+    nothing but a JDK and a simulator.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
+    <!-- Test scope only, and the arrow points one way: the simulator never
+         depends on core (D-04), so it cannot learn what the client expects.
+         Model integration tests run against it as a foreign stack. -->
+    <dependency>
+      <groupId>org.redfishignition</groupId>
+      <artifactId>cdu-simulator</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

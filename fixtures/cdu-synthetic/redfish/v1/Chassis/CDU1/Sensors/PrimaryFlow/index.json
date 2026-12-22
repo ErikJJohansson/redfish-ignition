@@ -1,0 +1,21 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "PrimaryFlow",
+  "Name": "Primary Flow",
+  "ReadingType": "LiquidFlowLPM",
+  "Reading": 2118,
+  "ReadingUnits": "L/min",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "Chassis",
+  "SensingInterval": "PT2S",
+  "Thresholds": {
+    "LowerCritical": {
+      "Reading": 400,
+      "Activation": "Decreasing"
+    }
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryFlow"
+}

@@ -1,0 +1,19 @@
+{
+  "@odata.type": "#Manager.v1_25_0.Manager",
+  "Id": "CDU1",
+  "Name": "CDU Controller",
+  "ManagerType": "ManagementController",
+  "FirmwareVersion": "2.4.1",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Links": {
+    "ManagerForChassis": [
+      {
+        "@odata.id": "/redfish/v1/Chassis/CDU1"
+      }
+    ]
+  },
+  "@odata.id": "/redfish/v1/Managers/CDU1"
+}

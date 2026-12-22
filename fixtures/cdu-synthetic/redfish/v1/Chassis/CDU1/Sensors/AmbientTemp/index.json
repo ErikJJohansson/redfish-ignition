@@ -1,0 +1,21 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "AmbientTemp",
+  "Name": "Ambient Temperature",
+  "ReadingType": "Temperature",
+  "Reading": 26.5,
+  "ReadingUnits": "Cel",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "Chassis",
+  "SensingInterval": "PT2S",
+  "Thresholds": {
+    "UpperCritical": {
+      "Reading": 40,
+      "Activation": "Increasing"
+    }
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/AmbientTemp"
+}

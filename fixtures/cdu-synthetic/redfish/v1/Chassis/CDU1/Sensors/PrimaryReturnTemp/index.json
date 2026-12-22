@@ -1,0 +1,21 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "PrimaryReturnTemp",
+  "Name": "Primary Return Temperature",
+  "ReadingType": "Temperature",
+  "Reading": 29.0,
+  "ReadingUnits": "Cel",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "PhysicalContext": "LiquidOutlet",
+  "SensingInterval": "PT2S",
+  "Thresholds": {
+    "UpperCritical": {
+      "Reading": 38,
+      "Activation": "Increasing"
+    }
+  },
+  "@odata.id": "/redfish/v1/Chassis/CDU1/Sensors/PrimaryReturnTemp"
+}

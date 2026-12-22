@@ -1,0 +1,26 @@
+{
+  "@odata.type": "#Reservoir.v1_0_2.Reservoir",
+  "Id": "1",
+  "Name": "Expansion Reservoir",
+  "ReservoirType": "Reserve",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "CapacityLiters": 240,
+  "FluidLevelPercent": {
+    "Reading": 72,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/ReservoirLevel"
+  },
+  "FluidLevelStatus": "OK",
+  "Coolant": {
+    "CoolantType": "Water",
+    "AdditiveName": "Propylene glycol (PG25)",
+    "AdditivePercent": 25,
+    "SpecificHeatkJoulesPerKgK": 3.85,
+    "DensityKgPerCubicMeter": 1042,
+    "ServiceHours": 8210,
+    "RatedServiceHours": 43800
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Reservoirs/1"
+}

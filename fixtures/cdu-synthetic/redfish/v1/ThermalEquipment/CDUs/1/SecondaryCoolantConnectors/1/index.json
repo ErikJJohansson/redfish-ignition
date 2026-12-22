@@ -1,0 +1,80 @@
+{
+  "@odata.type": "#CoolantConnector.v1_5_0.CoolantConnector",
+  "Id": "1",
+  "Name": "Technology (secondary) connection",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "CoolantConnectorType": "Pair",
+  "Coolant": {
+    "CoolantType": "Water",
+    "AdditiveName": "Propylene glycol (PG25)",
+    "AdditivePercent": 25,
+    "SpecificHeatkJoulesPerKgK": 3.85,
+    "DensityKgPerCubicMeter": 1042,
+    "ServiceHours": 8210,
+    "RatedServiceHours": 43800
+  },
+  "RatedFlowLitersPerMinute": 1800,
+  "RatedPressurekPa": 900,
+  "FlowLitersPerMinute": {
+    "Reading": 1472,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryFlow"
+  },
+  "SupplyTemperatureCelsius": {
+    "Reading": 32,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondarySupplyTemp"
+  },
+  "ReturnTemperatureCelsius": {
+    "Reading": 44,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryReturnTemp"
+  },
+  "DeltaTemperatureCelsius": {
+    "Reading": 12,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryDeltaTemp"
+  },
+  "SupplyPressurekPa": {
+    "Reading": 620,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondarySupplyPressure"
+  },
+  "ReturnPressurekPa": {
+    "Reading": 380,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryReturnPressure"
+  },
+  "DeltaPressurekPa": {
+    "Reading": 240,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryDeltaPressure"
+  },
+  "HeatRemovedkW": {
+    "Reading": 1180,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryHeatLoad"
+  },
+  "SupplyTemperatureControlCelsius": {
+    "SetPoint": 32.0,
+    "Reading": 32.0,
+    "AllowableMin": 20,
+    "AllowableMax": 40,
+    "ControlMode": "Automatic"
+  },
+  "DeltaPressureControlkPa": {
+    "SetPoint": 240,
+    "Reading": 240,
+    "AllowableMin": 80,
+    "AllowableMax": 350,
+    "ControlMode": "Automatic"
+  },
+  "FlowControlLitersPerMinute": {
+    "SetPoint": 1472,
+    "AllowableMin": 300,
+    "AllowableMax": 1800,
+    "ControlMode": "Disabled"
+  },
+  "DeltaTemperatureControlCelsius": {
+    "SetPoint": 12,
+    "AllowableMin": 5,
+    "AllowableMax": 18,
+    "ControlMode": "Disabled"
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/SecondaryCoolantConnectors/1"
+}

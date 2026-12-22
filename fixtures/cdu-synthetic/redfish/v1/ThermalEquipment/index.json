@@ -1,0 +1,13 @@
+{
+  "@odata.type": "#ThermalEquipment.v1_2_0.ThermalEquipment",
+  "Id": "ThermalEquipment",
+  "Name": "Thermal Equipment",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "CDUs": {
+    "@odata.id": "/redfish/v1/ThermalEquipment/CDUs"
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment"
+}

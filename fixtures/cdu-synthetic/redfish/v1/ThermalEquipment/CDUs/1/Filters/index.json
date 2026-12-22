@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#FilterCollection.FilterCollection",
+  "Id": "Filters",
+  "Name": "Filters",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Filters/1"
+    }
+  ],
+  "Members@odata.count": 1,
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Filters"
+}

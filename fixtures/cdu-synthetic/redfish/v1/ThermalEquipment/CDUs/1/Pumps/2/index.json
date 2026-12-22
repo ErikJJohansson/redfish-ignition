@@ -1,0 +1,31 @@
+{
+  "@odata.type": "#Pump.v1_2_0.Pump",
+  "Id": "2",
+  "Name": "Secondary Pump 2",
+  "PumpType": "Liquid",
+  "Status": {
+    "State": "StandbySpare",
+    "Health": "OK"
+  },
+  "ServiceHours": 7960,
+  "PumpSpeedPercent": {
+    "Reading": 0,
+    "SpeedRPM": 0
+  },
+  "SpeedControlPercent": {
+    "SetPoint": 0,
+    "ControlMode": "Automatic",
+    "AllowableMin": 0,
+    "AllowableMax": 100
+  },
+  "InletPressurekPa": {
+    "Reading": 380,
+    "DataSourceUri": "/redfish/v1/Chassis/CDU1/Sensors/SecondaryReturnPressure"
+  },
+  "Actions": {
+    "#Pump.SetMode": {
+      "target": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps/2/Actions/Pump.SetMode"
+    }
+  },
+  "@odata.id": "/redfish/v1/ThermalEquipment/CDUs/1/Pumps/2"
+}
