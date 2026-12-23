@@ -30,7 +30,7 @@
          never checked. Bump deliberately, with a build. -->
     <ignition.version>8.3.10</ignition.version>
     <module-name>Redfish Driver</module-name>
-    <module-description>Redfish driver for Ignition. First device type: liquid cooling (CDUs) — curated OPC tags, coalesced polling, TOFU TLS pinning, read-only by default. Simulator-proven only; no hardware yet.</module-description>
+    <module-description>Redfish driver for Ignition. Device types: liquid cooling (CDUs) and rack power (PDUs / transfer switches, metering only) — curated OPC tags, coalesced polling, TOFU TLS pinning, read-only by default. Simulator-proven only; no hardware yet.</module-description>
   </properties>
 
   <!-- Inductive Automation's public Nexus, as in the SDK examples. -->

@@ -1,0 +1,25 @@
+{
+  "@odata.type": "#PowerDistributionMetrics.v1_5_0.PowerDistributionMetrics",
+  "Id": "Metrics",
+  "Name": "Summary Metrics",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Metrics",
+  "PowerWatts": {
+    "Reading": 4714.5,
+    "ApparentVA": 4861.2,
+    "PowerFactor": 0.97
+  },
+  "EnergykWh": {
+    "Reading": 8436.616
+  },
+  "PowerLoadPercent": {
+    "Reading": 65.8
+  },
+  "TemperatureCelsius": {
+    "Reading": 24.0,
+    "DataSourceUri": "/redfish/v1/Chassis/ATS1/Sensors/InletTemperature"
+  },
+  "HumidityPercent": {
+    "Reading": 42.0,
+    "DataSourceUri": "/redfish/v1/Chassis/ATS1/Sensors/InletHumidity"
+  }
+}

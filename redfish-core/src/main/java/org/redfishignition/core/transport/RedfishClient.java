@@ -618,7 +618,7 @@ public final class RedfishClient implements AutoCloseable {
             // Decoded once for the check: %2e%2e is .. to plenty of embedded
             // stacks, and %2f/%5c smuggle separators past a segment check.
             String decoded = segment.replaceAll("(?i)%2e", ".")
-                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\");
+                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\\\");
             if (decoded.equals("..") || decoded.equals(".") || decoded.contains("/")
                     || decoded.contains("\\")) {
                 throw new IllegalArgumentException("Redfish path escape refused: " + path);

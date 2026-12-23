@@ -1,0 +1,68 @@
+{
+  "@odata.type": "#Circuit.v1_10_0.Circuit",
+  "Id": "CB3",
+  "Name": "Branch CB3",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB3",
+  "CircuitType": "Branch",
+  "ElectricalContext": "Line3ToNeutral",
+  "PhaseWiringType": "ThreePhase5Wire",
+  "NominalVoltage": "AC230V",
+  "RatedCurrentAmps": 20.0,
+  "BreakerState": "Normal",
+  "VoltageType": "AC",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "CurrentAmps": {
+    "Reading": 11.8
+  },
+  "Voltage": {
+    "Reading": 231.1
+  },
+  "PowerWatts": {
+    "Reading": 2646.9
+  },
+  "EnergykWh": {
+    "Reading": 4781.473
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "PowerLoadPercent": {
+    "Reading": 59.0
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Actions": {
+    "#Circuit.BreakerControl": {
+      "target": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB3/Actions/Circuit.BreakerControl"
+    },
+    "#Circuit.ResetMetrics": {
+      "target": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB3/Actions/Circuit.ResetMetrics"
+    }
+  },
+  "Links": {
+    "Outlets": [
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/13"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/14"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/15"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/16"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/17"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/18"
+      }
+    ],
+    "Outlets@odata.count": 6
+  }
+}

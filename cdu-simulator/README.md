@@ -143,3 +143,45 @@ Example: `curl -X POST localhost:8481/control/leak/DripTray`, then
   (conductivity, pH, turbidity) are absent.
 - Latency is a fixed delay, not jitter or dropped connections; there is no
   packet loss, half-open socket, or slow-loris behaviour.
+
+## Power simulator (rack PDU / rack ATS)
+
+The module keeps its `cdu-simulator` name — core's test dependency and
+every gate script know it by that name, and a rename buys tidiness at the
+price of churn in other people's worktrees. The power simulator lives
+beside the CDU one, same rules: no client code, loopback, manual clock,
+request log, opt-in control port, TLS from a caller-provided keystore.
+
+`PowerSimulator` with `PowerSimulatorConfig`: `Kind.RACK_PDU` (400/230 V
+three-phase 32 A, 6 breakers, 36 outlets, ~15.2 kW) or `Kind.RACK_ATS`
+(230 V dual source, 2 breakers, 12 outlets, ~4.7 kW). Loads vary on slow
+sines, energy integrates the published watts, branches are the sum of
+their outlets and mains adds an 18 W controller — the accounting is in
+`PowerPhysics` and the tests hold it to it. Operating point matches
+`fixtures/pdu-synthetic`.
+
+Shape switches, because firmware disagrees (docs/SCHEMA-NOTES-POWER.md):
+`mainsLayout(POLYPHASE | PER_PHASE)` and `sensorResources(true)` (every
+electrical reading also a chassis `Sensor`, excerpts carrying
+`DataSourceUri` — 131 sensors on the PDU instead of 3).
+
+Faults: `tripBreaker` / `openBreaker`, `setBranchLoadPercent` (85–130%
+warns, above 130% trips — a threshold, not an I2t curve),
+`setSourcePresent` (ATS transfer with a real dead interval, retransfer
+after the configured delay), `setSourceVoltageFactor` (constant-power
+loads draw more current into a sag), environmental sensor null/absent,
+latency, injected errors, session wipe, `$expand` flavours.
+`PowerMain --kind RACK_ATS --control-port 8482` for manual sessions;
+control routes are in `PowerControlServer`.
+
+**Switching is refused over Redfish.** The tree advertises
+`#Outlet.PowerControl` and `#Circuit.BreakerControl` because firmware
+does; every action POST answers 501 and PATCH 405. The driver ships
+metering first, and the simulator will not leave a door open for a write
+path to grow against unreviewed. Tests that need an outlet off use
+`setOutletRelay` or `/control/outlet-off/{id}` — simulator-only doors,
+named as such.
+
+Not simulated: I2t breaker curves, inrush, harmonics/THD beyond absence,
+neutral current, per-source energy counters on the ATS, transfer counters
+(the schema has none), daisy-chained PDUs, OEM extensions, events.

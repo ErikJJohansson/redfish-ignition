@@ -53,7 +53,7 @@ public final class BrowseTree {
     }
 
     private final ModelConfig config;
-    private final DiscoveredService.Outcome outcome;
+    private final String outcome;
     private final String outcomeDetail;
     private final Instant discoveredAt;
     private final List<String> warnings;
@@ -66,11 +66,26 @@ public final class BrowseTree {
     BrowseTree(ModelConfig config, DiscoveredService service, List<TagNode> tags,
                List<Folder> explicitFolders, Map<String, SetpointTarget> setpoints,
                Map<String, List<String>> collections) {
+        this(config, service.outcome().name(), service.outcomeDetail(), service.discoveredAt(),
+                service.warnings(), tags, explicitFolders, setpoints, collections);
+    }
+
+    /**
+     * Equipment-agnostic form. The outcome is the discovery outcome's name
+     * ({@code COOLING_EQUIPMENT}, {@code NO_POWER_EQUIPMENT}, ...): each device
+     * type owns its typed outcome enum, and the tree carries the word, so a
+     * second type does not need a second tree class or a merged enum nobody
+     * can exhaustively switch on honestly.
+     */
+    BrowseTree(ModelConfig config, String outcome, String outcomeDetail, Instant discoveredAt,
+               List<String> warnings, List<TagNode> tags,
+               List<Folder> explicitFolders, Map<String, SetpointTarget> setpoints,
+               Map<String, List<String>> collections) {
         this.config = config;
-        this.outcome = service.outcome();
-        this.outcomeDetail = service.outcomeDetail();
-        this.discoveredAt = service.discoveredAt();
-        this.warnings = List.copyOf(service.warnings());
+        this.outcome = outcome;
+        this.outcomeDetail = outcomeDetail;
+        this.discoveredAt = discoveredAt;
+        this.warnings = List.copyOf(warnings);
         this.tags = List.copyOf(tags);
         this.byPath = new LinkedHashMap<>();
         for (TagNode tag : tags) {
@@ -115,7 +130,8 @@ public final class BrowseTree {
         return config;
     }
 
-    public DiscoveredService.Outcome outcome() {
+    /** Discovery outcome name, e.g. {@code NO_POWER_EQUIPMENT}. */
+    public String outcome() {
         return outcome;
     }
 

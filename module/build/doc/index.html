@@ -4,20 +4,21 @@
 <body>
 <h1>Redfish Driver</h1>
 <p>The general Redfish driver for Ignition 8.3. Equipment classes are
-device types added under it; the first — and today the only — device type
-is <em>Redfish Cooling (CDU)</em>, for liquid-cooling equipment.
-No other device type is built yet. Under Cooling,
+device types added under it: <em>Redfish Cooling (CDU)</em> for
+liquid-cooling equipment, and <em>Redfish Power (PDU)</em> for rack PDUs
+and rack transfer switches — metering only, outlet switching, breaker and
+transfer control deferred and refused by name. Under Cooling,
 coolant distribution units browse as CDUs — primary and secondary loops,
 pumps, filters, reservoirs, leak detectors, health — with stable paths,
 honest quality, resource-coalescing polls and TOFU TLS fingerprint
 pinning. Read-only by default; the five standard secondary-loop setpoints
 are opt-in per device, range-checked and read back.</p>
-<p><strong>Mock-proven only.</strong> No real CDU has validated this driver
+<p><strong>Mock-proven only.</strong> No real CDU, PDU or transfer switch has validated this driver
 yet. Design, decisions and current limits live in the project repository
 (docs/DESIGN.md, docs/DECISIONS.md, module/README.md).</p>
 <h2>First device</h2>
 <ol>
-<li>Create a device of type <em>Redfish Cooling (CDU)</em> with the
+<li>Create a device of the matching type (<em>Redfish Cooling (CDU)</em> or <em>Redfish Power (PDU)</em>) with the
 controller's address and a read-only monitoring account.</li>
 <li>Check <code>Diagnostics/Driver/PinnedFingerprint</code> against the
 controller, out of band.</li>

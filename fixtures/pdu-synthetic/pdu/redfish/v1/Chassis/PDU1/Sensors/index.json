@@ -1,0 +1,18 @@
+{
+  "@odata.type": "#SensorCollection.SensorCollection",
+  "Id": "Sensors",
+  "Name": "Sensors",
+  "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors/InletTemperature"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors/InletHumidity"
+    },
+    {
+      "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors/DewPoint"
+    }
+  ],
+  "Members@odata.count": 3
+}

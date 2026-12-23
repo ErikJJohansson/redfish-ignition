@@ -1,0 +1,42 @@
+{
+  "@odata.type": "#OutletGroup.v1_2_0.OutletGroup",
+  "Id": "Network",
+  "Name": "Network",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/OutletGroups/Network",
+  "OutletGroupType": "UserDefined",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "PowerWatts": {
+    "Reading": 2191.3
+  },
+  "EnergykWh": {
+    "Reading": 3862.962
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Links": {
+    "Outlets": [
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/1"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/2"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/3"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/4"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/5"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/6"
+      }
+    ],
+    "Outlets@odata.count": 6
+  }
+}

@@ -1,10 +1,13 @@
 package org.redfishignition.core.soak;
 
+import org.redfishignition.core.discovery.DiscoveredPower;
 import org.redfishignition.core.discovery.DiscoveredService;
+import org.redfishignition.core.discovery.PowerDiscovery;
 import org.redfishignition.core.discovery.ServiceDiscovery;
 import org.redfishignition.core.model.BrowseTree;
 import org.redfishignition.core.model.CduModelBuilder;
 import org.redfishignition.core.model.ModelConfig;
+import org.redfishignition.core.model.PowerModelBuilder;
 import org.redfishignition.core.model.Quality;
 import org.redfishignition.core.model.TagNode;
 import org.redfishignition.core.model.TagPoller;
@@ -15,6 +18,10 @@ import org.redfishignition.core.transport.ClientConfig;
 import org.redfishignition.core.transport.Credentials;
 import org.redfishignition.core.transport.RedfishClient;
 import org.redfishignition.simulator.CduSimulator;
+import org.redfishignition.simulator.ExpandMode;
+import org.redfishignition.simulator.PowerSimulator;
+import org.redfishignition.simulator.PowerSimulatorConfig;
+import org.redfishignition.simulator.RequestLog;
 import org.redfishignition.simulator.SimulatorConfig;
 import org.redfishignition.simulator.Uris;
 
@@ -34,7 +41,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Multi-device soak for the shared-pool question (docs/KNOWN-ISSUES.md
- * issue 3): does one slow or hanging CDU starve the fleet?
+ * issue 3): does one slow or hanging controller starve the fleet? Both
+ * equipment classes ride it: CDUs, and rack PDUs in the sensor-twin shape
+ * (every electrical reading also a Sensor resource, inline excerpts), so
+ * the power arms carry the tag count a sensor explosion actually makes.
  *
  * <p>Not a JUnit test and never run by the suite — a manual harness, run
  * by hand against test-scope classes. It wires the real stack (discovery,
@@ -47,28 +57,54 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * are sampled from what a value listener actually last received, so a
  * value that stays Good while going old shows up as exactly that.
  *
- * <p>Usage: {@code MultiDeviceSoak arm=baseline|slow500|slow2000|hangflap
+ * <p>Usage: {@code MultiDeviceSoak kind=cdu|power
+ * arm=baseline|slow500|slow2000|hang|hangflap [expand=supported|ignored]
  * [devices=20] [seconds=120] [fastMs=20] [warmup=10] [recovery=45]}
+ * {@code expand=ignored} is the stack that advertises {@code $expand} and
+ * quietly ignores it: per-resource GETs, stickily, at fleet scale.
  */
 public final class MultiDeviceSoak {
 
+    /** The simulator surface the soak drives, whichever equipment it is. */
+    private interface Sim extends AutoCloseable {
+        RequestLog requests();
+
+        void setLatency(Duration latency);
+
+        void setError(String uri, int status);
+
+        void clearError(String uri);
+
+        void resetFaults();
+
+        @Override
+        void close();
+    }
+
     private static final class Device {
         final int index;
-        final CduSimulator sim;
+        final Sim sim;
         final RedfishClient client;
         final PollEngine engine;
         final TagPoller.Handle handle;
         final Map<String, TagValue> latest;
-        final String flowPath;
+        final String sampledPath;
+        final String canonicalUri;
+        final int telemetryTags;
+        final int slowTags;
 
-        Device(int index, CduSimulator sim, RedfishClient client, PollEngine engine,
-               TagPoller.Handle handle, String flowPath, Map<String, TagValue> latest) {
+        Device(int index, Sim sim, RedfishClient client, PollEngine engine,
+               TagPoller.Handle handle, String sampledPath, String canonicalUri,
+               int telemetryTags, int slowTags, Map<String, TagValue> latest) {
             this.index = index;
             this.sim = sim;
             this.client = client;
             this.engine = engine;
             this.handle = handle;
-            this.flowPath = flowPath;
+            this.sampledPath = sampledPath;
+            this.canonicalUri = canonicalUri;
+            this.telemetryTags = telemetryTags;
+            this.slowTags = slowTags;
             this.latest = latest;
         }
     }
@@ -76,7 +112,8 @@ public final class MultiDeviceSoak {
     /** Sampled observations for one measurement window. */
     private static final class Window {
         final Map<Integer, Long> requests = new LinkedHashMap<>();
-        final Map<Integer, Long> secondary = new LinkedHashMap<>();
+        final Map<Integer, Long> canonical = new LinkedHashMap<>();
+        final Map<Integer, Map<String, Long>> deltaByUri = new LinkedHashMap<>();
         final Map<Integer, Double> maxGoodAgeSec = new LinkedHashMap<>();
         final Map<Integer, Double> maxAgeSec = new LinkedHashMap<>();
         final Map<Integer, Double> badFraction = new LinkedHashMap<>();
@@ -88,6 +125,7 @@ public final class MultiDeviceSoak {
         int queueMax;
         double cpuSeconds;
         long heapUsedMb;
+        long rssMaxMb;
         double seconds;
     }
 
@@ -98,6 +136,9 @@ public final class MultiDeviceSoak {
             a.put(arg.substring(0, eq), arg.substring(eq + 1));
         }
         String arm = a.getOrDefault("arm", "baseline");
+        String kind = a.getOrDefault("kind", "cdu");
+        ExpandMode expand = a.getOrDefault("expand", "supported").equals("ignored")
+                ? ExpandMode.SILENTLY_IGNORED : ExpandMode.SUPPORTED;
         int deviceCount = Integer.parseInt(a.getOrDefault("devices", "20"));
         int seconds = Integer.parseInt(a.getOrDefault("seconds", "120"));
         long fastMs = Long.parseLong(a.getOrDefault("fastMs", "20"));
@@ -118,15 +159,20 @@ public final class MultiDeviceSoak {
         List<Device> devices = new ArrayList<>();
         try {
             for (int i = 0; i < deviceCount; i++) {
-                devices.add(buildDevice(i, io));
+                devices.add(buildDevice(i, io, kind, expand));
             }
             Device first = devices.get(0);
-            System.out.printf("PLAN arm=%s devices=%d tags/device=%d resources/device=%d "
-                            + "subscriptions/device=%d collections/device=%d fastMs=%d "
-                            + "pool=16 scheduler=2 cap=2 flow=%s%n",
-                    arm, deviceCount, first.handle.tagCount(), first.handle.resourceCount(),
+            System.out.printf("PLAN kind=%s arm=%s expand=%s devices=%d tags/device=%d "
+                            + "telemetryTags=%d slowTags=%d naiveReqPerSecPerDevice=%.2f "
+                            + "resources/device=%d subscriptions/device=%d "
+                            + "collections/device=%d fastMs=%d pool=16 scheduler=2 cap=2 "
+                            + "sampled=%s canonical=%s%n",
+                    kind, arm, expand, deviceCount, first.handle.tagCount(),
+                    first.telemetryTags, first.slowTags,
+                    first.telemetryTags + first.slowTags / 30.0,
+                    first.handle.resourceCount(),
                     first.handle.subscriptionCount(), first.handle.collectionCount(),
-                    fastMs, first.flowPath);
+                    fastMs, first.sampledPath, first.canonicalUri);
             System.out.println("PLAN effectivePeriods=" + first.handle.effectivePeriods());
             for (Device d : devices) {
                 d.sim.setLatency(Duration.ofMillis(fastMs));
@@ -141,6 +187,7 @@ public final class MultiDeviceSoak {
                 case "baseline" -> { }
                 case "slow500" -> devices.get(0).sim.setLatency(Duration.ofMillis(500));
                 case "slow2000" -> devices.get(0).sim.setLatency(Duration.ofSeconds(2));
+                case "hang" -> devices.get(0).sim.setLatency(Duration.ofSeconds(30));
                 case "hangflap" -> {
                     // Accepts and does not answer inside the 10 s request timeout.
                     devices.get(0).sim.setLatency(Duration.ofSeconds(30));
@@ -196,11 +243,41 @@ public final class MultiDeviceSoak {
         System.out.println("DONE sims stopped");
     }
 
-    private static Device buildDevice(int index, ThreadPoolExecutor io) throws Exception {
-        CduSimulator sim = CduSimulator.start(SimulatorConfig.builder()
-                .seed(1000L + index).noisePercent(0.2).build());
-        RedfishClient client = new RedfishClient(ClientConfig.builder(sim.baseUri())
-                .deviceKey("soak-cdu-" + index)
+    private static Device buildDevice(int index, ThreadPoolExecutor io, String kind,
+                                      ExpandMode expand) throws Exception {
+        Sim sim;
+        java.net.URI baseUri;
+        CduSimulator cdu = null;
+        PowerSimulator power = null;
+        if (kind.equals("power")) {
+            power = PowerSimulator.start(PowerSimulatorConfig.builder()
+                    .sensorResources(true).expandMode(expand).build());
+            baseUri = power.baseUri();
+            PowerSimulator p = power;
+            sim = new Sim() {
+                public RequestLog requests() { return p.requests(); }
+                public void setLatency(Duration d) { p.setLatency(d); }
+                public void setError(String u, int st) { p.setError(u, st); }
+                public void clearError(String u) { p.clearError(u); }
+                public void resetFaults() { p.resetFaults(); }
+                public void close() { p.close(); }
+            };
+        } else {
+            cdu = CduSimulator.start(SimulatorConfig.builder()
+                    .seed(1000L + index).noisePercent(0.2).expandMode(expand).build());
+            baseUri = cdu.baseUri();
+            CduSimulator c = cdu;
+            sim = new Sim() {
+                public RequestLog requests() { return c.requests(); }
+                public void setLatency(Duration d) { c.setLatency(d); }
+                public void setError(String u, int st) { c.setError(u, st); }
+                public void clearError(String u) { c.clearError(u); }
+                public void resetFaults() { c.resetFaults(); }
+                public void close() { c.close(); }
+            };
+        }
+        RedfishClient client = new RedfishClient(ClientConfig.builder(baseUri)
+                .deviceKey("soak-" + kind + "-" + index)
                 .credentials(Credentials.of(SimulatorConfig.DEFAULT_USERNAME,
                         SimulatorConfig.DEFAULT_PASSWORD))
                 .allowPlainHttp(true)
@@ -208,33 +285,51 @@ public final class MultiDeviceSoak {
                 .requestTimeout(Duration.ofSeconds(10))
                 .maxConcurrentRequests(2)
                 .build());
-        DiscoveredService service = new ServiceDiscovery(client).discover();
-        BrowseTree tree = CduModelBuilder.build(service, ModelConfig.defaults());
-        PollEngine engine = new PollEngine(client, io, service.protocolFeatures(),
-                PollConfig.defaults());
+        BrowseTree tree;
+        PollEngine engine;
+        String canonical;
+        String sampledSuffix;
+        if (power != null) {
+            DiscoveredPower service = new PowerDiscovery(client).discover();
+            tree = PowerModelBuilder.build(service, ModelConfig.defaults());
+            engine = new PollEngine(client, io, service.protocolFeatures(),
+                    PollConfig.defaults());
+            canonical = power.unitUri();
+            sampledSuffix = "/Outlets/Outlet_1/Current";
+        } else {
+            DiscoveredService service = new ServiceDiscovery(client).discover();
+            tree = CduModelBuilder.build(service, ModelConfig.defaults());
+            engine = new PollEngine(client, io, service.protocolFeatures(),
+                    PollConfig.defaults());
+            canonical = Uris.SECONDARY;
+            sampledSuffix = "/Secondary/Flow";
+        }
         Map<String, Duration> interests = new LinkedHashMap<>();
-        String flowPath = null;
+        String sampledPath = null;
+        int telemetry = 0;
         for (TagNode tag : tree.tags()) {
-            interests.put(tag.path(), tag.rateClass() == TagNode.RateClass.TELEMETRY
-                    ? Duration.ofSeconds(1) : Duration.ofSeconds(30));
-            if (tag.path().endsWith("/Secondary/Flow")) {
-                flowPath = tag.path();
+            boolean fast = tag.rateClass() == TagNode.RateClass.TELEMETRY;
+            telemetry += fast ? 1 : 0;
+            interests.put(tag.path(), fast ? Duration.ofSeconds(1) : Duration.ofSeconds(30));
+            if (tag.path().endsWith(sampledSuffix)) {
+                sampledPath = tag.path();
             }
         }
         Map<String, TagValue> latest = new ConcurrentHashMap<>();
         TagPoller.Handle handle = TagPoller.subscribe(engine, tree, interests,
                 values -> values.forEach(v -> latest.put(v.path(), v)));
-        return new Device(index, sim, client, engine, handle, flowPath, latest);
+        return new Device(index, sim, client, engine, handle, sampledPath, canonical,
+                telemetry, tree.tags().size() - telemetry, latest);
     }
 
     private static Window measure(List<Device> devices, ThreadPoolExecutor io, int seconds)
             throws Exception {
         Window w = new Window();
         Map<Integer, Map<String, Long>> before = new LinkedHashMap<>();
-        Map<Integer, Long> secondaryBefore = new LinkedHashMap<>();
+        Map<Integer, Long> canonicalBefore = new LinkedHashMap<>();
         for (Device d : devices) {
             before.put(d.index, d.sim.requests().countsByUri());
-            secondaryBefore.put(d.index, d.sim.requests().count("GET", Uris.SECONDARY));
+            canonicalBefore.put(d.index, d.sim.requests().count("GET", d.canonicalUri));
             w.maxGoodAgeSec.put(d.index, 0.0);
             w.maxAgeSec.put(d.index, 0.0);
             w.firstBadAfterSec.put(d.index, -1.0);
@@ -262,11 +357,14 @@ public final class MultiDeviceSoak {
             queueSum += queued;
             w.poolActiveMax = Math.max(w.poolActiveMax, active);
             w.queueMax = Math.max(w.queueMax, queued);
+            if (sampleCount % 20 == 0) {
+                w.rssMaxMb = Math.max(w.rssMaxMb, rssMb());
+            }
             if (sampleCount % 2 == 0) {
                 Instant now = Instant.now();
                 double elapsed = Duration.between(start, now).toMillis() / 1000.0;
                 for (Device d : devices) {
-                    TagValue v = d.latest.get(d.flowPath);
+                    TagValue v = d.latest.get(d.sampledPath);
                     if (v == null) {
                         continue;
                     }
@@ -303,8 +401,16 @@ public final class MultiDeviceSoak {
                 total += e.getValue() - before.get(d.index).getOrDefault(e.getKey(), 0L);
             }
             w.requests.put(d.index, total);
-            w.secondary.put(d.index,
-                    d.sim.requests().count("GET", Uris.SECONDARY) - secondaryBefore.get(d.index));
+            Map<String, Long> delta = new LinkedHashMap<>();
+            d.sim.requests().countsByUri().forEach((uri, n) -> {
+                long d0 = n - before.get(d.index).getOrDefault(uri, 0L);
+                if (d0 > 0) {
+                    delta.put(uri, d0);
+                }
+            });
+            w.deltaByUri.put(d.index, delta);
+            w.canonical.put(d.index,
+                    d.sim.requests().count("GET", d.canonicalUri) - canonicalBefore.get(d.index));
             long[] counts = samples.get(d.index);
             w.badFraction.put(d.index, counts[0] == 0 ? 0.0 : (double) counts[1] / counts[0]);
             w.qualities.put(d.index, qualityCounts.get(d.index).toString());
@@ -319,27 +425,43 @@ public final class MultiDeviceSoak {
                 .filter(i -> phase.equals("recovery") || i >= faultDevices).toList();
         System.out.printf("WINDOW arm=%s phase=%s seconds=%.1f poolActiveMean=%.2f "
                         + "poolActiveMax=%d queueMean=%.2f queueMax=%d cpuSec=%.2f "
-                        + "cpuCores=%.3f heapUsedMb=%d%n",
+                        + "cpuCores=%.3f heapUsedMb=%d rssMaxMb=%d%n",
                 arm, phase, w.seconds, w.poolActiveMean, w.poolActiveMax, w.queueMean,
-                w.queueMax, w.cpuSeconds, w.cpuSeconds / w.seconds, w.heapUsedMb);
+                w.queueMax, w.cpuSeconds, w.cpuSeconds / w.seconds, w.heapUsedMb, w.rssMaxMb);
         for (Device d : devices) {
-            System.out.printf("DEVICE %d requests=%d reqPerSec=%.2f secondaryGets=%d "
-                            + "secondaryPerSec=%.3f maxGoodAgeSec=%.2f maxAgeSec=%.2f "
+            System.out.printf("DEVICE %d requests=%d reqPerSec=%.2f canonicalGets=%d "
+                            + "canonicalPerSec=%.3f maxGoodAgeSec=%.2f maxAgeSec=%.2f "
                             + "badFraction=%.3f firstBadAfterSec=%.1f qualities=%s%n",
                     d.index, w.requests.get(d.index), w.requests.get(d.index) / w.seconds,
-                    w.secondary.get(d.index), w.secondary.get(d.index) / w.seconds,
+                    w.canonical.get(d.index), w.canonical.get(d.index) / w.seconds,
                     w.maxGoodAgeSec.get(d.index), w.maxAgeSec.get(d.index),
                     w.badFraction.get(d.index), w.firstBadAfterSec.get(d.index),
                     w.qualities.get(d.index));
         }
         List<Double> req = fast.stream().map(i -> w.requests.get(i) / w.seconds).sorted().toList();
-        List<Double> sec = fast.stream().map(i -> w.secondary.get(i) / w.seconds).sorted().toList();
+        List<Double> sec = fast.stream().map(i -> w.canonical.get(i) / w.seconds).sorted().toList();
         double worstGoodAge = fast.stream().mapToDouble(w.maxGoodAgeSec::get).max().orElse(0);
         System.out.printf("FAST n=%d reqPerSec min=%.2f median=%.2f max=%.2f "
-                        + "secondaryPerSec min=%.3f median=%.3f max=%.3f "
+                        + "canonicalPerSec min=%.3f median=%.3f max=%.3f "
                         + "worstMaxGoodAgeSec=%.2f%n",
                 fast.size(), req.get(0), req.get(req.size() / 2), req.get(req.size() - 1),
                 sec.get(0), sec.get(sec.size() / 2), sec.get(sec.size() - 1), worstGoodAge);
+        Device last = devices.get(devices.size() - 1);
+        System.out.println("URIS device=" + last.index + " " + w.deltaByUri.get(last.index));
+        System.out.println("URIS device=0 " + w.deltaByUri.get(0));
+    }
+
+    /** Whole-JVM RSS (driver plus every simulator), or -1 where ps says nothing. */
+    private static long rssMb() {
+        try {
+            Process ps = new ProcessBuilder("ps", "-o", "rss=", "-p",
+                    String.valueOf(ProcessHandle.current().pid())).start();
+            String out = new String(ps.getInputStream().readAllBytes()).trim();
+            ps.waitFor();
+            return Long.parseLong(out) / 1024;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     private MultiDeviceSoak() {

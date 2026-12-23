@@ -1,0 +1,27 @@
+{
+  "@odata.type": "#Chassis.v1_29_0.Chassis",
+  "Id": "PDU1",
+  "Name": "Rack PDU 1 Chassis",
+  "@odata.id": "/redfish/v1/Chassis/PDU1",
+  "ChassisType": "RackMount",
+  "Manufacturer": "Example Power",
+  "Model": "PDU-40032-36",
+  "SerialNumber": "SYN-PDU-0001",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Sensors": {
+    "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors"
+  },
+  "EnvironmentMetrics": {
+    "@odata.id": "/redfish/v1/Chassis/PDU1/EnvironmentMetrics"
+  },
+  "Links": {
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/PDU1"
+      }
+    ]
+  }
+}

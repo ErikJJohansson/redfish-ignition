@@ -1,0 +1,39 @@
+{
+  "@odata.type": "#Circuit.v1_10_0.Circuit",
+  "Id": "SourceA",
+  "Name": "Mains SourceA",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains/SourceA",
+  "CircuitType": "Mains",
+  "ElectricalContext": "Line1ToNeutral",
+  "PhaseWiringType": "OnePhase3Wire",
+  "NominalVoltage": "AC230V",
+  "RatedCurrentAmps": 32.0,
+  "NominalFrequencyHz": 50.0,
+  "VoltageType": "AC",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "Voltage": {
+    "Reading": 230.8
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "CurrentAmps": {
+    "Reading": 21.06
+  },
+  "PowerWatts": {
+    "Reading": 4714.5,
+    "ApparentVA": 4861.2,
+    "PowerFactor": 0.97
+  },
+  "EnergykWh": {
+    "Reading": 8436.616
+  },
+  "PowerLoadPercent": {
+    "Reading": 65.8
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  }
+}

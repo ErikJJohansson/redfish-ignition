@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import org.redfishignition.core.model.CsvProvisioning;
+
 /**
  * The platform half of CSV provisioning: one device config resource per
  * row, pushed through the gateway's {@link ConfigurationManager} — the
@@ -36,19 +38,24 @@ import java.util.concurrent.TimeUnit;
  * device gets until an operator says otherwise. The CSV description
  * becomes the resource documentation.
  *
- * <p>Known seam (D-23): rows are cooling devices, so the cooling type id
- * is referenced directly. A second device type would give the CSV a type
- * column here; not pre-built.
+ * <p>The row's {@code device_type} decides the extension point, the type
+ * id in the profile, and the config shape encoded (D-24): a power row is
+ * encoded as {@link RedfishPowerDeviceConfig}, which has no writes field
+ * to encode, never as a cooling device with a flag off. An absent column
+ * is cooling, so old sheets import unchanged.
  */
 public final class GatewayCsvDeviceStore implements CsvImport.DeviceStore {
 
     private final GatewayContext context;
     private final RedfishDeviceExtensionPoint extensionPoint;
+    private final RedfishPowerDeviceExtensionPoint powerExtensionPoint;
 
     public GatewayCsvDeviceStore(GatewayContext context,
-                                 RedfishDeviceExtensionPoint extensionPoint) {
+                                 RedfishDeviceExtensionPoint extensionPoint,
+                                 RedfishPowerDeviceExtensionPoint powerExtensionPoint) {
         this.context = context;
         this.extensionPoint = extensionPoint;
+        this.powerExtensionPoint = powerExtensionPoint;
     }
 
     @Override
@@ -60,7 +67,7 @@ public final class GatewayCsvDeviceStore implements CsvImport.DeviceStore {
 
     @Override
     public void create(CsvDeviceMapping.MappedDevice device) throws Exception {
-        Resource resource = buildResource(device, extensionPoint);
+        Resource resource = buildResource(device, extensionPoint, powerExtensionPoint);
         context.getConfigurationManager()
                 .push(List.of(ChangeOperation.newCreateOp(resource)))
                 .get(30, TimeUnit.SECONDS);
@@ -68,27 +75,34 @@ public final class GatewayCsvDeviceStore implements CsvImport.DeviceStore {
 
     /** One mapped row as a platform config resource. Testable without a gateway. */
     static Resource buildResource(CsvDeviceMapping.MappedDevice device,
-                                  RedfishDeviceExtensionPoint extensionPoint) {
-        ExtensionPointConfig<DeviceProfileConfig, RedfishDeviceConfig> config =
-                new ExtensionPointConfig<>(
-                        new DeviceProfileConfig(RedfishDeviceExtensionPoint.TYPE_ID,
-                                null, List.of()),
-                        device.config());
+                                  RedfishDeviceExtensionPoint extensionPoint,
+                                  RedfishPowerDeviceExtensionPoint powerExtensionPoint) {
+        ExtensionPointConfig<DeviceProfileConfig, ?> config =
+                device.deviceType() == CsvProvisioning.DeviceType.POWER
+                        ? new ExtensionPointConfig<>(
+                                new DeviceProfileConfig(RedfishPowerDeviceExtensionPoint.TYPE_ID,
+                                        null, List.of()),
+                                RedfishPowerDeviceConfig.from(device.config()))
+                        : new ExtensionPointConfig<>(
+                                new DeviceProfileConfig(RedfishDeviceExtensionPoint.TYPE_ID,
+                                        null, List.of()),
+                                device.config());
         ResourceBuilder builder = Resource.newBuilder()
                 .setResourceCollectionName(ConfigurationManager.CORE)
                 .setResourcePath(DeviceExtensionPoint.DEVICE_RESOURCE_TYPE
                         .childPath(device.name()))
                 .setDocumentation(device.description() == null ? "" : device.description())
                 .putAttribute(ResourceUtil.ENABLED_KEY, true);
-        codec(extensionPoint).encode(config, builder);
+        codec(extensionPoint, powerExtensionPoint).encode(config, builder);
         return builder.build();
     }
 
     static ExtensionPointResourceCodec<DeviceProfileConfig> codec(
-            RedfishDeviceExtensionPoint extensionPoint) {
+            RedfishDeviceExtensionPoint extensionPoint,
+            RedfishPowerDeviceExtensionPoint powerExtensionPoint) {
         return new ExtensionPointResourceCodec<>(
                 DeviceProfileConfig.class,
-                ImmutableExtensionPointCollection.build(extensionPoint),
+                ImmutableExtensionPointCollection.build(extensionPoint, powerExtensionPoint),
                 JsonResourceCodec.buildGson(gson -> { }),
                 profile -> Optional.empty());
     }

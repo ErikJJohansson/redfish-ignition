@@ -1,0 +1,78 @@
+{
+  "@odata.type": "#OutletGroup.v1_2_0.OutletGroup",
+  "Id": "Compute",
+  "Name": "Compute",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/OutletGroups/Compute",
+  "OutletGroupType": "UserDefined",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "PowerWatts": {
+    "Reading": 8046.4
+  },
+  "EnergykWh": {
+    "Reading": 14386.956
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Links": {
+    "Outlets": [
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/1"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/2"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/3"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/4"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/5"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/6"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/7"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/8"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/9"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/10"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/11"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/12"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/13"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/14"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/15"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/16"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/17"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/18"
+      }
+    ],
+    "Outlets@odata.count": 18
+  }
+}

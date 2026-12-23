@@ -9,9 +9,9 @@ import com.inductiveautomation.ignition.gateway.opcua.server.api.DeviceExtension
 import java.util.List;
 
 /**
- * Gateway hook for the general Redfish Driver. Cooling (CDU) is the
- * first device type — today the only entry in the extension-point list;
- * a future type slots in beside it (docs/DECISIONS.md D-23). One bundle,
+ * Gateway hook for the general Redfish Driver. Cooling (CDU) was the
+ * first device type (docs/DECISIONS.md D-23); rack power (PDU / transfer
+ * switch, metering first) slots in beside it (D-24). One bundle,
  * one shared runtime, and the module's permission-gated routes
  * (diagnostics page and JSON, CSV provisioning) — and no migration
  * strategy, because this module has no 8.1 past to migrate from.
@@ -19,6 +19,8 @@ import java.util.List;
 public final class RedfishModuleHook extends AbstractDeviceModuleHook {
 
     private final RedfishDeviceExtensionPoint extensionPoint = new RedfishDeviceExtensionPoint();
+    private final RedfishPowerDeviceExtensionPoint powerExtensionPoint =
+            new RedfishPowerDeviceExtensionPoint();
     private GatewayContext context;
 
     @Override
@@ -38,11 +40,12 @@ public final class RedfishModuleHook extends AbstractDeviceModuleHook {
 
     @Override
     public void mountRouteHandlers(RouteGroup routes) {
-        new RedfishRoutes(context != null ? context : getContext(), extensionPoint).mount(routes);
+        new RedfishRoutes(context != null ? context : getContext(), extensionPoint,
+                powerExtensionPoint).mount(routes);
     }
 
     @Override
     protected List<DeviceExtensionPoint<?>> getDeviceExtensionPoints() {
-        return List.of(extensionPoint);
+        return List.of(extensionPoint, powerExtensionPoint);
     }
 }

@@ -1,0 +1,40 @@
+{
+  "@odata.type": "#ServiceRoot.v1_22_0.ServiceRoot",
+  "Id": "RootService",
+  "Name": "Rack ATS Redfish Service",
+  "@odata.id": "/redfish/v1",
+  "RedfishVersion": "1.20.0",
+  "UUID": "3f2504e0-4f89-41d3-9a0c-0305e82c3403",
+  "Vendor": "Example Power",
+  "Product": "ATS-23032",
+  "ProtocolFeaturesSupported": {
+    "FilterQuery": false,
+    "SelectQuery": true,
+    "ExcerptQuery": true,
+    "OnlyMemberQuery": true,
+    "ExpandQuery": {
+      "Links": true,
+      "NoLinks": true,
+      "ExpandAll": true,
+      "Levels": true,
+      "MaxLevels": 4
+    }
+  },
+  "PowerEquipment": {
+    "@odata.id": "/redfish/v1/PowerEquipment"
+  },
+  "Chassis": {
+    "@odata.id": "/redfish/v1/Chassis"
+  },
+  "Managers": {
+    "@odata.id": "/redfish/v1/Managers"
+  },
+  "SessionService": {
+    "@odata.id": "/redfish/v1/SessionService"
+  },
+  "Links": {
+    "Sessions": {
+      "@odata.id": "/redfish/v1/SessionService/Sessions"
+    }
+  }
+}

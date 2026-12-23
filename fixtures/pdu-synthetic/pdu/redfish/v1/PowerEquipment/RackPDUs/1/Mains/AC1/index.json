@@ -1,0 +1,90 @@
+{
+  "@odata.type": "#Circuit.v1_10_0.Circuit",
+  "Id": "AC1",
+  "Name": "Mains AC1",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Mains/AC1",
+  "CircuitType": "Mains",
+  "ElectricalContext": "Total",
+  "PhaseWiringType": "ThreePhase5Wire",
+  "NominalVoltage": "AC400V",
+  "PlugType": "IEC_60309_532P6",
+  "RatedCurrentAmps": 32.0,
+  "NominalFrequencyHz": 50.0,
+  "VoltageType": "AC",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "PowerWatts": {
+    "Reading": 15239.6,
+    "ApparentVA": 15735.9,
+    "PowerFactor": 0.968
+  },
+  "EnergykWh": {
+    "Reading": 27341.412
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "PolyPhaseCurrentAmps": {
+    "Line1": {
+      "Reading": 23.37
+    },
+    "Line2": {
+      "Reading": 23.36
+    },
+    "Line3": {
+      "Reading": 21.47
+    }
+  },
+  "PolyPhaseVoltage": {
+    "Line1ToNeutral": {
+      "Reading": 231.5
+    },
+    "Line2ToNeutral": {
+      "Reading": 229.6
+    },
+    "Line3ToNeutral": {
+      "Reading": 231.1
+    },
+    "Line1ToLine2": {
+      "Reading": 399.3
+    },
+    "Line2ToLine3": {
+      "Reading": 399.0
+    },
+    "Line3ToLine1": {
+      "Reading": 400.6
+    }
+  },
+  "PolyPhasePowerWatts": {
+    "Line1ToNeutral": {
+      "Reading": 5256.8
+    },
+    "Line2ToNeutral": {
+      "Reading": 5182.6
+    },
+    "Line3ToNeutral": {
+      "Reading": 4800.3
+    }
+  },
+  "PolyPhaseEnergykWh": {
+    "Line1ToNeutral": {
+      "Reading": 9136.831
+    },
+    "Line2ToNeutral": {
+      "Reading": 9299.419
+    },
+    "Line3ToNeutral": {
+      "Reading": 8905.162
+    }
+  },
+  "PowerLoadPercent": {
+    "Reading": 73.0
+  },
+  "UnbalancedCurrentPercent": {
+    "Reading": 8.3
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  }
+}

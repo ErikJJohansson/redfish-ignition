@@ -30,7 +30,15 @@ final class SimClient {
     }
 
     SimClient(CduSimulator sim, HttpClient http) {
-        this.base = sim.baseUri();
+        this(sim.baseUri(), http);
+    }
+
+    SimClient(PowerSimulator sim) {
+        this(sim.baseUri(), HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+    }
+
+    SimClient(URI base, HttpClient http) {
+        this.base = base;
         this.http = http;
     }
 

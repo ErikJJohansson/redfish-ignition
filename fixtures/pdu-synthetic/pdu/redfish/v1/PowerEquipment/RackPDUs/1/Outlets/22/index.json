@@ -1,0 +1,54 @@
+{
+  "@odata.type": "#Outlet.v1_5_0.Outlet",
+  "Id": "22",
+  "Name": "Outlet 22",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/22",
+  "OutletType": "IEC_60320_C13",
+  "ElectricalContext": "Line1ToNeutral",
+  "PhaseWiringType": "ThreePhase5Wire",
+  "NominalVoltage": "AC230V",
+  "VoltageType": "AC",
+  "RatedCurrentAmps": 10.0,
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "PowerRestorePolicy": "LastState",
+  "PowerOnDelaySeconds": 0,
+  "PowerOffDelaySeconds": 0,
+  "Voltage": {
+    "Reading": 231.5
+  },
+  "CurrentAmps": {
+    "Reading": 1.63
+  },
+  "PowerWatts": {
+    "Reading": 364.9,
+    "ApparentVA": 376.2,
+    "PowerFactor": 0.97
+  },
+  "EnergykWh": {
+    "Reading": 805.392
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "PowerLoadPercent": {
+    "Reading": 16.3
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Actions": {
+    "#Outlet.PowerControl": {
+      "target": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/22/Actions/Outlet.PowerControl"
+    },
+    "#Outlet.ResetMetrics": {
+      "target": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/22/Actions/Outlet.ResetMetrics"
+    }
+  },
+  "Links": {
+    "BranchCircuit": {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB4"
+    }
+  }
+}

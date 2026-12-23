@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#CircuitCollection.CircuitCollection",
+  "Id": "Mains",
+  "Name": "Mains",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Mains",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Mains/AC1"
+    }
+  ],
+  "Members@odata.count": 1
+}

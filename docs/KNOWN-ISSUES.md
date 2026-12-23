@@ -14,7 +14,12 @@ sharpest case is the setpoint write: the `Control` PATCH body shape and the
 partial-excerpt connector PATCH are both unverified against a vendor stack.
 Read-back keeps the result honest, but only a real CDU can say the write
 lands. OEM payloads, real session limits, real `$expand` behaviour, and
-firmware-update tree moves are all unobserved.
+firmware-update tree moves are all unobserved. Power carries the same
+caveat with sharper edges: real PDU firmware disagrees about mains shape
+(polyphase, per-phase, per-source), whether readings are inline excerpts
+or Sensor resources, and what a tripped breaker's telemetry actually says.
+The simulator publishes the shapes the schema notes found; it cannot
+publish the one a given vendor chose.
 
 ## 2. Orphan polling after abrupt external OPC client death
 
@@ -71,6 +76,32 @@ fleet has sized yet. The 1 s diagnostics ticker per device on the
 2-thread scheduler was not in the core-engine soak and is unmeasured at
 fleet scale. Neither is a gateway run: the soak wires core in the
 gateway runtime's shape, it is not Ignition with 20 devices.
+
+Rack power got the same spot soak (Dec 2026, same harness, sensor-twin
+PDUs: 913 tags each, whole tree, telemetry 1 s, 20 ms fast controllers,
+counts at the simulators). With `$expand` honoured, 20 PDUs are trivial:
+7.0 GET/s per device against 567 GET/s a per-tag driver would ask for,
+every fast device at full cadence beside a 500 ms, a 2 s and a hanging
+neighbour (worst fast 7.00–7.03 GET/s in every fault arm, pool queue at
+most 2, about 0.3 CPU cores for driver plus simulators). The hanging
+device went stale within a tick of grace and cost 14 completed requests
+in 90 s; recovery was clean. With `$expand` advertised and silently
+ignored, the same fleet is the ceiling, measured: per-resource GETs
+saturate the 16-thread pool (queue mean about 13), degradation is fair
+(29.0–31.9 GET/s per device, no starved victim), and the large
+collection pays most — outlets at about half their asked rate while
+small collections hold cadence, because a collection's members are read
+serially by one worker and a poll that overruns its period skips to the
+next phase slot rather than bursting. That cliff exists for one device
+too (a single expand-ignored PDU, pool idle, outlets at exactly half
+rate), so it is an engine shape, not only fleet size: collection members
+shared across the device's workers, or a cadence rule for overruns, is
+the fix to design deliberately — not a bigger pool by reflex, and not
+back-to-back polling of a controller that just showed it cannot keep up.
+Until then: expand-ignored stacks at 1 s whole-tree are a known
+half-rate shape, the GET counts and ages say so, and a slower tag group
+is the operator's honest lever. Minutes per arm, localhost, chosen
+latency, hardware zero.
 
 ## 4. Collection members fail without per-member backoff
 
@@ -146,3 +177,111 @@ not yet taken.
   which 5,000 resources those are depends on link order.
 - UNECE `EngineeringUnits` properties, sampling-metrics page, and an idle
   health probe remain unbuilt (module README).
+
+## 9. Power: not live-gated, discovery cost, expanded bytes
+
+- **The power device type has not run in a gateway.** Core is proven
+  against the dynamic simulator and DMTF's public-pdu mockup, and the
+  gateway wiring (extension point, form shape, CSV codec round-trip,
+  named write refusal) is unit-tested; browse, subscription and the
+  generated form in Ignition 8.3.10 are the next gate, not a claim.
+  Cooling's live gates do not transfer by analogy, however much code is
+  shared.
+- **Sensor-per-reading discovery costs hundreds of GETs, once.** A PDU
+  that publishes every reading as a Sensor resource is walked
+  per-resource at discovery, bounded by the 5,000-resource cap. Polling
+  coalesces and expands; discovery does not expand yet. On a slow
+  controller that is a slow first browse, stated rather than hidden.
+- **An expanded collection may carry members nobody subscribed.** The
+  engine discards them, but the bytes crossed the wire — subscribing the
+  environmental sensors of a sensor-twin PDU expands a Sensors collection
+  holding every electrical twin. Request counts stay honest; bandwidth
+  is not the same number.
+- **Switching is deferred, and the refusal is the feature.** Outlet,
+  breaker and transfer control, restore policy and metrics reset refuse
+  by name with nothing sent (`docs/POWER-WRITES.md`). An operator who
+  needs switching today needs the vendor UI; this driver will not grow a
+  toggle before the semantics are decided.
+- **Unclaimed plant power.** Floor PDUs, switchgear, power shelves and
+  buses are named in `UnclaimedCollections` and never walked, though they
+  share the schema. Claiming them untested is the overclaim D-12 exists
+  to prevent; `Raw/` still reaches them explicitly.
+
+## 10. Power skeptical pass: what is filed, not fixed
+
+Fixed in the pass itself (code and tests): on-demand reads submitted one
+task per resource to the shared pool and blocked on the client semaphore —
+the fleet-starvation shape issue 3 fixed in the poll engine, back through
+the read path, and a sensor-per-reading PDU read whole is hundreds of
+resources; the same unit in both claimed collections, or one circuit in
+two circuit collections, was metered twice under two names; an Absent
+outlet read `PowerState "On"` with good quality (Status itself stays
+readable, Tripped and Off stay good data, `Raw/` stays as published);
+hostile `DataSourceUri` text that passed a plausibility check and then
+threw at subscription time, taking the whole poll plan with it; unbounded
+discovery warnings joined into one diagnostics tag; phase-key explosions
+and kilobyte Ids. Switching was audited as a bypass hunt, not a feature
+check: the only PATCH caller in the tree is the cooling setpoint writer
+(fixed `SetPoint` body, allowlisted tree targets), no writer object exists
+on a power device, `Raw/` and on-demand are GET-only, the routes are
+diagnostics plus CSV import, and a power CSV row asking for writes is a
+named error. No route to an outlet action was found.
+
+Filed, because each needs a design call or hardware:
+
+- **Quality does not cross resources.** A tripped breaker's own telemetry
+  is Uncertain, but telemetry whose excerpt published no inline Reading
+  reads its Sensor resource, which carries no `BreakerState`, and an
+  outlet under a tripped branch carries none either: both can wear Good
+  on an honest 0 A. The state tag alarms; the readings do not degrade.
+  Fixing it means polling a quality-context resource for tags nobody
+  subscribed it for, with cadence and staleness coupling to decide —
+  a design entry, not a patch. The same limit applies to a unit going
+  offline above its outlets, short of the polls themselves failing.
+- **The hierarchy is the same power, several times.** Unit metrics,
+  mains, branches, outlets, outlet groups, flat excerpts and
+  `Phases/` keys overlap by design: every level is published data an
+  operator may want, and summing levels (or flat energy with phase
+  energy, or a group with its outlets) double-counts. Tag descriptions
+  say so where it bites; the driver will not suppress a level to make
+  arithmetic safe. Flat `Voltage` is only as specific as the stack's
+  `Info/VoltageType`; line-to-line and line-to-neutral are distinct
+  `Phases/` keys and are never converted into each other.
+- **An environmental Sensor an inline excerpt also names** (a metrics
+  temperature with a `DataSourceUri`) can appear both as the excerpt tag
+  and under `Environment/`: two tags, two sources, one physical reading.
+  Electrical twins are never polled; this one is curated twice because
+  both claims are legitimate and hardware has not shown which stacks do it.
+- **Energy is as published, resets included.** No synthetic monotonic
+  lifetime counter, no reset detection, no negative-energy policing: a
+  metrics reset, firmware change or swapped PDU shows cumulative energy
+  going backwards with good quality, and historian deltas must handle it.
+  A driver-invented lifetime total would be a billing number nobody can
+  audit against the device.
+- **ATS identity is published text.** A null `ActiveMainsId` is bad, but
+  a blank one, or an Id no discovered Mains carries, reads as published.
+  Resolving it to a path was already declined (re-discovery could rename
+  the target); validating it against discovery would go bad exactly when
+  a source is replaced, which is when the tag matters.
+- **Partial `$expand` is sticky-verified.** One inlined member verifies
+  expansion; the rest are read individually every period, so a stack that
+  inlines one outlet of 48 costs the expanded GET plus 47, forever, with
+  the count saying so. A threshold for "not really expanding" is a guess
+  until hardware shows a partial shape. Duplicate declared `@odata.id`s
+  inside an expansion key on the declaration, as they must; the member
+  that loses is read individually.
+- **Expanded bytes are capped, not small.** Responses refuse past the
+  size cap (16 MB by default), but a fully subscribed environmental set
+  expands a Sensors collection carrying every electrical twin, every scan
+  (simulator shape measured: about 35 kB a second per PDU to read three
+  environmental sensors, beside 44 kB for the outlets that are the point).
+  Request counts stay honest; bandwidth and JSON parsing are the real
+  cost, and no per-collection byte budget exists yet. Refusing to expand
+  a collection whose subscribed members are a small minority is the
+  obvious candidate, and it needs a threshold hardware can argue with.
+- **Same-origin, outside the service root** (issue 6, power edition): a
+  published `DataSourceUri` must now be a clean service-relative path,
+  but it is not confined to the service root, because discovery links are
+  not either and some stacks publish outside it. It is a GET with the
+  device's own credentials to the operator-configured host; writes remain
+  confined, and there are no power writes.

@@ -34,7 +34,7 @@ public record RedfishDeviceConfig(Connection connection, Security security, Poll
             @FormField(FormFieldType.TEXT)
             @Required
             @Description("Hostname or IP of the Redfish service, or a full base URI "
-                    + "such as https://cdu-a1.example.com:443. A bare address uses HTTPS "
+                    + "such as https://device-a1.example.com:443. A bare address uses HTTPS "
                     + "and the port below; a URI's own scheme and port win.")
             String address,
 
@@ -93,7 +93,7 @@ public record RedfishDeviceConfig(Connection connection, Security security, Poll
                     labels = {"Trust on first use (pin fingerprint)", "Pinned fingerprint",
                             "System trust store (PKI)", "Off (bench only)"})
             @DefaultValue("TOFU")
-            @Description("CDU controllers mostly present self-signed certificates. TOFU records the "
+            @Description("Embedded Redfish controllers mostly present self-signed certificates. TOFU records the "
                     + "leaf SHA-256 fingerprint on first connection, shows it in diagnostics, and "
                     + "refuses the connection if it ever changes until an operator re-pins.")
             TlsMode tlsMode,

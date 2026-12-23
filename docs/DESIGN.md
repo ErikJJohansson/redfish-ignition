@@ -19,8 +19,11 @@ dumping raw JSON into the tag database.
 
 First equipment class: CDUs (`CoolingUnit` with `EquipmentType: CDU`),
 with heat exchangers, immersion units and RPUs falling out of the same
-`CoolingUnit` model where they cost nothing extra. Everything else is a
-non-goal (§12) until the CDU core is proven on hardware.
+`CoolingUnit` model where they cost nothing extra. Second, by decision
+entry D-24: rack power — rack PDUs and rack transfer switches
+(`PowerDistribution`), metering first, switching deferred
+(`docs/POWER.md`, `docs/POWER-WRITES.md`). Everything else is a non-goal
+(§12). Neither class is proven on hardware yet (D-12).
 
 Two facts drive the whole design:
 
@@ -57,21 +60,21 @@ Layering rule: if `redfish-core` ever needs an Ignition type to compile,
 the layering is wrong. The core speaks in its own value/quality/timestamp
 types; the module translates at the boundary.
 
-Device-type seam (D-23): the module is the general Redfish Driver, and
+Device types (D-23, D-24): the module is the general Redfish Driver, and
 equipment classes are device types — Ignition device extension points,
 returned as a list by the module hook (`getDeviceExtensionPoints()`).
-Cooling (CDU) is the first entry in that list, today the only one. The
-split that makes a second type cheap without building it now: core
-transport, auth/TLS, poll engine, quality and the raw hatch are
-equipment-agnostic and reusable as-is; the curated model, browse tree
-and writes are per device type, because curation is exactly the part
-that must not be generalised into a JSON crawl. Known seams a second
-type would have to touch, named rather than pre-refactored: CSV
-provisioning references the cooling type id directly
-(`GatewayCsvDeviceStore`), discovery walks to `ThermalEquipment`, and
-the config record is cooling-shaped. No stubs, no speculative
-abstraction: a second type refactors against a real second model, not
-an imagined one.
+Cooling (CDU) was the first entry; Power (PDU) is the second, and it
+refactored the seams D-23 named rather than pre-built: CSV rows carry an
+optional `device_type` and the store encodes each type's own config
+shape, discovery walks to `ThermalEquipment` or `PowerEquipment` per
+type, and the power config record has no writes field at all. Core
+transport, auth/TLS, poll engine, quality and the raw hatch are shared
+as-is; the curated model, browse tree and write path are per device type,
+because curation is exactly the part that must not be generalised into a
+JSON crawl. One device runtime class serves both: the kind selects
+discovery, model builder, status words and writes, nothing else. The
+power model itself is `docs/POWER.md`; this document's section 4 remains
+the cooling tree.
 
 HTTP is the JDK `HttpClient` (HTTP/1.1 by default for embedded stacks;
 connection reuse on, redirects off for API paths). JSON is Jackson 2.x
@@ -502,7 +505,11 @@ second transport earns its keep. BACnet likewise untouched.
 Explicitly out, so scope creep has to argue with a document:
 
 - Servers/BMCs (`ComputerSystem`, BIOS, storage, networking, firmware)
-- PDUs, UPSs and power equipment (`PowerDistribution` and friends)
+- UPSs (no shipped DMTF type), floor PDUs, switchgear, power shelves and
+  electrical buses — named as unclaimed in power diagnostics, never walked
+  (D-24). Rack PDUs and rack transfer switches are in, metering only;
+  outlet switching, breaker and transfer control are deferred writes, not
+  non-goals (`docs/POWER-WRITES.md`)
 - Event subscriptions, SSE streams, telemetry reports/metric definitions
 - Firmware update, account/user/role management, certificate management
 - Reset/power actions, pump mode actions, valve forcing (§8)
@@ -512,11 +519,9 @@ Explicitly out, so scope creep has to argue with a document:
   configured or provisioned (§10)
 - Being a Redfish conformance tool; DMTF ships validators, use theirs
 
-The module's general name (Redfish Driver, D-23) changes none of this:
-non-goals remain non-goals for v1. Naming the module for the protocol
-rather than the first equipment class only avoids a rename — and a
-config migration — if a second device type is ever earned; it is not a
-roadmap, and PDUs/power stay out until a decision entry lets them in.
+Rack power came in the way D-23 required: by decision entry (D-24), with
+its own model and its own write gate, not by the module's general name
+quietly expanding scope. The rest of this list stands the same way.
 
 ## 13. Testing strategy
 

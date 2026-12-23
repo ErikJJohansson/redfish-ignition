@@ -1,0 +1,25 @@
+{
+  "@odata.type": "#Sensor.v1_14_0.Sensor",
+  "Id": "InletTemperature",
+  "Name": "Inlet Temperature",
+  "@odata.id": "/redfish/v1/Chassis/PDU1/Sensors/InletTemperature",
+  "ReadingType": "Temperature",
+  "ReadingUnits": "Cel",
+  "PhysicalContext": "Chassis",
+  "Reading": 24.0,
+  "Enabled": true,
+  "Thresholds": {
+    "UpperCaution": {
+      "Reading": 32.0,
+      "Activation": "Increasing"
+    },
+    "UpperCritical": {
+      "Reading": 40.0,
+      "Activation": "Increasing"
+    }
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  }
+}

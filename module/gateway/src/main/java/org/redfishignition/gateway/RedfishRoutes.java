@@ -48,10 +48,13 @@ final class RedfishRoutes {
 
     private final GatewayContext context;
     private final RedfishDeviceExtensionPoint extensionPoint;
+    private final RedfishPowerDeviceExtensionPoint powerExtensionPoint;
 
-    RedfishRoutes(GatewayContext context, RedfishDeviceExtensionPoint extensionPoint) {
+    RedfishRoutes(GatewayContext context, RedfishDeviceExtensionPoint extensionPoint,
+                  RedfishPowerDeviceExtensionPoint powerExtensionPoint) {
         this.context = context;
         this.extensionPoint = extensionPoint;
+        this.powerExtensionPoint = powerExtensionPoint;
     }
 
     void mount(RouteGroup routes) {
@@ -89,7 +92,9 @@ final class RedfishRoutes {
                     write(response, 200, "text/csv; charset=utf-8",
                             String.join(",", CsvProvisioning.COLUMNS) + "\n"
                                     + "cdu-a1,192.0.2.11,443,tofu,,monitor,"
-                                    + "vault:cdu-monitor,1000,2,false,Row A position 1\n");
+                                    + "vault:cdu-monitor,1000,2,false,Row A position 1,cooling\n"
+                                    + "pdu-a7,192.0.2.21,443,tofu,,monitor,"
+                                    + "vault:pdu-monitor,1000,2,false,Row A rack 7,power\n");
                     return null;
                 })
                 .mount();
@@ -114,7 +119,7 @@ final class RedfishRoutes {
         }
         CsvImport.Report report;
         try {
-            report = new CsvImport(new GatewayCsvDeviceStore(context, extensionPoint))
+            report = new CsvImport(new GatewayCsvDeviceStore(context, extensionPoint, powerExtensionPoint))
                     .importCsv(csv, dryRun);
         } catch (CsvProvisioning.CsvException e) {
             write(response, 400, "application/json",

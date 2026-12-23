@@ -1,0 +1,45 @@
+{
+  "@odata.type": "#OutletCollection.OutletCollection",
+  "Id": "Outlets",
+  "Name": "Outlets",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/1"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/2"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/3"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/4"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/5"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/6"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/7"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/8"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/9"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/10"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/11"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/12"
+    }
+  ],
+  "Members@odata.count": 12
+}

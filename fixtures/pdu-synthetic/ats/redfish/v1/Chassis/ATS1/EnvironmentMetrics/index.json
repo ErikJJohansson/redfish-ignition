@@ -1,0 +1,18 @@
+{
+  "@odata.type": "#EnvironmentMetrics.v1_7_0.EnvironmentMetrics",
+  "Id": "EnvironmentMetrics",
+  "Name": "Environment Metrics",
+  "@odata.id": "/redfish/v1/Chassis/ATS1/EnvironmentMetrics",
+  "TemperatureCelsius": {
+    "Reading": 24.0,
+    "DataSourceUri": "/redfish/v1/Chassis/ATS1/Sensors/InletTemperature"
+  },
+  "HumidityPercent": {
+    "Reading": 42.0,
+    "DataSourceUri": "/redfish/v1/Chassis/ATS1/Sensors/InletHumidity"
+  },
+  "DewPointCelsius": {
+    "Reading": 10.3,
+    "DataSourceUri": "/redfish/v1/Chassis/ATS1/Sensors/DewPoint"
+  }
+}

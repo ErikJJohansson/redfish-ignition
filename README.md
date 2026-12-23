@@ -5,10 +5,10 @@ Ignition 8.3, focused first on **coolant distribution units (CDUs) and
 liquid-cooling equipment**.
 
 The module is the general **Redfish Driver**; equipment classes are
-device types added under it. **Redfish Cooling (CDU) is the first device
-type** — and today the only one. Future device types (PDU, power) would
-slot in beside it if the cooling core earns them; none are built, stubbed,
-or promised, and the general name does not expand v1 scope (D-23).
+device types added under it. **Redfish Cooling (CDU)** was the first
+(D-23); **Redfish Power (PDU)** — rack PDUs and rack transfer switches,
+metering first, switching deferred — is the second (D-24,
+[docs/POWER.md](docs/POWER.md)).
 
 ## Why
 
@@ -47,8 +47,13 @@ The shape of the driver:
 
 Early development, started December 2026.
 
-- **Simulator-proven, hardware zero.** No real CDU has answered this
-  code. Development runs against this project's own dynamic CDU
+- **Simulator-proven, hardware zero.** No real CDU, PDU or transfer
+  switch has answered this code. The power type is proven against the
+  dynamic power simulator and DMTF's public-pdu mockup (913 tags in
+  8 GETs a scan, counted at the simulator; 566 tags over 36 source
+  resources from the mockup's 197) and has **not yet been live-gated in
+  a gateway**. Every power write refuses by name; there is no writes
+  setting on the power form. Development runs against this project's own dynamic CDU
   simulator and DMTF's public mockups. Vendor Redfish stacks vary in
   ways mockups do not, so treat every vendor-behaviour claim as
   provisional until a real device says otherwise.
@@ -72,7 +77,8 @@ Early development, started December 2026.
 
 ## Non-goals (for now, on purpose)
 
-Servers/BMCs, PDUs and power equipment, event subscriptions/SSE,
+Servers/BMCs, UPSs and plant power (floor PDUs, switchgear, shelves —
+named unclaimed, never walked), event subscriptions/SSE,
 telemetry reports, firmware update, account/user management, reset and
 power actions, BIOS, storage, networking. Some of these may come later
 if the CDU core earns it; none of them will be smuggled in as a generic

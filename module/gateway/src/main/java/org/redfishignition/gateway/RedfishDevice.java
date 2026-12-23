@@ -24,13 +24,17 @@ import org.eclipse.milo.opcua.stack.core.types.builtin.unsigned.UInteger;
 import org.eclipse.milo.opcua.stack.core.types.enumerated.TimestampsToReturn;
 import org.eclipse.milo.opcua.stack.core.types.structured.ReadValueId;
 import org.eclipse.milo.opcua.stack.core.types.structured.WriteValue;
+import org.redfishignition.core.discovery.DiscoveredPower;
 import org.redfishignition.core.discovery.DiscoveredService;
+import org.redfishignition.core.discovery.PowerDiscovery;
 import org.redfishignition.core.discovery.ProtocolFeatures;
 import org.redfishignition.core.discovery.ServiceDiscovery;
 import org.redfishignition.core.model.BrowseTree;
 import org.redfishignition.core.model.CduModelBuilder;
 import org.redfishignition.core.model.ModelConfig;
 import org.redfishignition.core.model.OnDemandReader;
+import org.redfishignition.core.model.PowerModelBuilder;
+import org.redfishignition.core.model.PowerWrites;
 import org.redfishignition.core.model.Quality;
 import org.redfishignition.core.model.RawPath;
 import org.redfishignition.core.model.SetpointWriter;
@@ -123,6 +127,7 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
 
     private final DeviceContext context;
     private final RedfishDeviceConfig config;
+    private final RedfishDeviceKind kind;
     private final String name;
     private final RedfishRuntime runtime = RedfishRuntime.shared();
     private final Object lock = new Object();
@@ -145,7 +150,18 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
 
     private RedfishClient client;
     private PollEngine engine;
-    private volatile DiscoveredService discovered;
+    private volatile DiscoveryState discovered;
+
+    /**
+     * What the last discovery found, in the shape the runtime and the
+     * diagnostics actually need — one record for both device types, so the
+     * status line, the empty-tree retry and the diagnostics tags cannot
+     * drift apart per type. The typed core results stay in core.
+     */
+    private record DiscoveryState(int units, boolean hasEquipment, String outcomeDetail,
+                                  List<String> warnings, Instant discoveredAt,
+                                  String firmware, String unclaimed) {
+    }
     private volatile BrowseTree tree;
     private SetpointWriter writer;
     private OnDemandReader onDemand;
@@ -165,9 +181,14 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
     private ScheduledFuture<?> pendingEmptyTreeRetry;
 
     public RedfishDevice(DeviceContext context, RedfishDeviceConfig config) {
+        this(context, config, RedfishDeviceKind.COOLING);
+    }
+
+    RedfishDevice(DeviceContext context, RedfishDeviceConfig config, RedfishDeviceKind kind) {
         super(context.getServer());
         this.context = context;
         this.config = config;
+        this.kind = kind;
         this.name = context.getName();
         try {
             this.settings = DeviceSettings.of(config);
@@ -188,8 +209,10 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         rootNode = new UaFolderNode(getNodeContext(), context.getDeviceNodeId(),
                 context.qualifiedName("[" + name + "]"),
                 new LocalizedText("[" + name + "]"));
-        rootNode.setDescription(new LocalizedText(
-                "Redfish liquid-cooling device. Curated tags, coalesced polling, read-only by default."));
+        rootNode.setDescription(new LocalizedText(kind == RedfishDeviceKind.POWER
+                ? "Redfish rack-power device (PDU / transfer switch). Curated metering tags, "
+                        + "coalesced polling, read-only: switching is deferred."
+                : "Redfish liquid-cooling device. Curated tags, coalesced polling, read-only by default."));
         getNodeManager().addNode(rootNode);
         rootNode.addReference(new Reference(rootNode.getNodeId(), NodeIds.Organizes,
                 context.getRootNodeId().expanded(), Reference.Direction.INVERSE));
@@ -265,16 +288,16 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
             case STARTING -> "Starting";
             case DISCOVERING -> "Discovering " + settings.baseUri();
             case CONNECTED -> {
-                DiscoveredService service = discovered;
-                if (service != null && !service.hasCoolingEquipment()) {
-                    yield "Connected - no thermal equipment published";
+                DiscoveryState service = discovered;
+                if (service != null && !service.hasEquipment()) {
+                    yield "Connected - no " + kind.equipmentNoun() + " equipment published";
                 }
                 String degraded = allResourcesFailing(
                         engine == null ? List.of() : engine.diagnostics());
                 if (degraded != null) {
                     yield degraded;
                 }
-                yield "Connected - " + (service == null ? 0 : service.units().size())
+                yield "Connected - " + (service == null ? 0 : service.units())
                         + " unit(s), " + (tree == null ? 0 : tree.tags().size()) + " tags";
             }
             case FAULTED -> "Faulted - " + lastError;
@@ -317,16 +340,16 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         try {
             state = State.DISCOVERING;
             ensureClientAndEngine();
-            DiscoveredService service = fetchAndInstall();
+            DiscoveryState service = fetchAndInstall();
             BrowseTree built = tree;
             state = State.CONNECTED;
             lastError = "";
-            if (!service.hasCoolingEquipment()) {
+            if (!service.hasEquipment()) {
                 LOG.warn("Redfish device {}: {} ({})", name,
                         service.outcomeDetail(), settings.baseUri());
             } else {
                 LOG.info("Redfish device {} connected to {}: {} unit(s), {} tags, $expand {}",
-                        name, settings.baseUri(), service.units().size(), built.tags().size(),
+                        name, settings.baseUri(), service.units(), built.tags().size(),
                         engine.expandState());
             }
             recompileNow();
@@ -365,24 +388,48 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
      * discovery and auto re-discovery so the two can never drift; the
      * callers differ only in what a failure means.
      */
-    private DiscoveredService fetchAndInstall() throws RedfishException {
-        DiscoveredService service = new ServiceDiscovery(client).discover();
-        BrowseTree built = CduModelBuilder.build(service,
-                ModelConfig.defaults()
-                        .withWritesEnabled(settings.writesEnabled())
-                        .withServiceRootPath(settings.serviceRoot()));
+    private DiscoveryState fetchAndInstall() throws RedfishException {
+        ModelConfig model = ModelConfig.defaults()
+                // Power never sees the cooling writes flag: its config has no
+                // such field, and this line would refuse it anyway (D-24).
+                .withWritesEnabled(kind == RedfishDeviceKind.COOLING
+                        && settings.writesEnabled())
+                .withServiceRootPath(settings.serviceRoot());
+        DiscoveryState state;
+        BrowseTree built;
+        ProtocolFeatures features;
+        if (kind == RedfishDeviceKind.POWER) {
+            DiscoveredPower service = new PowerDiscovery(client).discover();
+            built = PowerModelBuilder.build(service, model);
+            features = service.protocolFeatures();
+            state = new DiscoveryState(service.units().size(), service.hasPowerEquipment(),
+                    service.outcomeDetail(), service.warnings(), service.discoveredAt(),
+                    firmwareSummary(service.units().stream().map(u -> u.unit()).toList()),
+                    String.join(", ", service.unclaimedCollections()));
+        } else {
+            DiscoveredService service = new ServiceDiscovery(client).discover();
+            built = CduModelBuilder.build(service, model);
+            features = service.protocolFeatures();
+            state = new DiscoveryState(service.units().size(), service.hasCoolingEquipment(),
+                    service.outcomeDetail(), service.warnings(), service.discoveredAt(),
+                    firmwareSummary(service.units().stream().map(u -> u.unit()).toList()),
+                    "");
+        }
         synchronized (lock) {
-            discovered = service;
+            discovered = state;
             tree = built;
-            writer = new SetpointWriter(client, built);
+            // No writer exists on a power device, not a writer that says no:
+            // the refusal lives in writeOne, by name, before any of this.
+            writer = kind == RedfishDeviceKind.COOLING
+                    ? new SetpointWriter(client, built) : null;
             installTree(built);
         }
         if (onDemand != null) {
             onDemand.invalidate();
         }
-        engine.setProtocolFeatures(service.protocolFeatures());
+        engine.setProtocolFeatures(features);
         engine.start(runtime.scheduler());
-        return service;
+        return state;
     }
 
     /**
@@ -427,11 +474,11 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         }
         try {
             BrowseTree before = tree;
-            DiscoveredService service = fetchAndInstall();
+            DiscoveryState service = fetchAndInstall();
             BrowseTree after = tree;
             rediscoveryNeeded = false;
             lastError = "";
-            lastRediscovery = Instant.now() + " ok: " + service.units().size()
+            lastRediscovery = Instant.now() + " ok: " + service.units()
                     + " unit(s), " + (before == null ? 0 : before.tags().size()) + " -> "
                     + after.tags().size() + " tags";
             LOG.info("Redfish device {} auto re-discovery: {}", name, lastRediscovery);
@@ -454,8 +501,8 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
      * return would go unnoticed until a restart (live gate, Dec 2026).
      * A populated tree cancels any pending retry and forgets the backoff.
      */
-    private void noteTreeShape(DiscoveredService service) {
-        if (service.units().isEmpty()) {
+    private void noteTreeShape(DiscoveryState service) {
+        if (service.units() == 0) {
             rediscoveryNeeded = true;
             scheduleEmptyTreeRetry();
         } else {
@@ -477,7 +524,7 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
                 return;
             }
             delay = emptyTreeRetry.noteEmptyOrFailed();
-            emptyTreeRetryState = "no cooling units; re-discovery attempt "
+            emptyTreeRetryState = "no " + kind.noun() + " units; re-discovery attempt "
                     + (emptyTreeRetry.attempts() + 1) + " in " + delay.toSeconds()
                     + " s (bounded backoff, cap 15 min)";
             pendingEmptyTreeRetry = runtime.scheduler().schedule(() -> {
@@ -499,12 +546,12 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         emptyTreeRetry.attemptStarted();
         try {
             BrowseTree before = tree;
-            DiscoveredService service = fetchAndInstall();
-            lastRediscovery = Instant.now() + " empty-tree retry: " + service.units().size()
+            DiscoveryState service = fetchAndInstall();
+            lastRediscovery = Instant.now() + " empty-tree retry: " + service.units()
                     + " unit(s), " + (before == null ? 0 : before.tags().size()) + " -> "
                     + tree.tags().size() + " tags";
             LOG.info("Redfish device {} {}", name, lastRediscovery);
-            if (!service.units().isEmpty()) {
+            if (service.units() != 0) {
                 rediscoveryNeeded = false;
                 lastError = "";
             }
@@ -1042,6 +1089,15 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         if (path.isEmpty()) {
             return new StatusCode(StatusCodes.Bad_NodeIdUnknown);
         }
+        if (kind == RedfishDeviceKind.POWER) {
+            // Every power write, whatever the tag, whatever the value type,
+            // connected or not: refused by name, nothing sent (D-24,
+            // docs/POWER-WRITES.md). NotWritable on the wire, the reason in
+            // LastWriteResult where an operator can read it.
+            lastWriteResult = PowerWrites.refuseTagWrite(path.get()).detail();
+            updateDiagnosticsQuietly();
+            return new StatusCode(StatusCodes.Bad_NotWritable);
+        }
         if (tree == null || writer == null) {
             lastWriteResult = path.get() + ": refused, device not connected (" + getStatus() + ")";
             return new StatusCode(StatusCodes.Bad_NotConnected);
@@ -1102,7 +1158,7 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
 
     private Map<String, Object> diagnosticValues() {
         Map<String, Object> values = new LinkedHashMap<>();
-        DiscoveredService service = discovered;
+        DiscoveryState service = discovered;
         BrowseTree current = tree;
         RequestMetrics.Snapshot metrics = client == null ? null : client.metrics().snapshot();
         TagPoller.Handle currentPlan;
@@ -1113,9 +1169,11 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         values.put("LastError", lastError);
         values.put("BaseUri", settings == null ? "" : settings.baseUri().toString());
         values.put("DiscoveredAt", service == null ? "" : service.discoveredAt().toString());
-        values.put("Units", service == null ? 0L : (long) service.units().size());
+        values.put("Units", service == null ? 0L : (long) service.units());
         values.put("BrowsedTags", current == null ? 0L : (long) current.tags().size());
-        values.put("FirmwareVersions", firmwareSummary(service));
+        values.put("FirmwareVersions", service == null ? "" : service.firmware());
+        values.put("DeviceType", kind.name().toLowerCase(java.util.Locale.ROOT));
+        values.put("UnclaimedCollections", service == null ? "" : service.unclaimed());
         values.put("Warnings", service == null ? "" : String.join("; ", service.warnings()));
         values.put("RediscoveryNeeded", rediscoveryNeeded);
         values.put("Rediscoveries", rediscoveryGate.attempts());
@@ -1161,7 +1219,8 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         values.put("OverloadFactor", metrics == null || metrics.p95LatencyMs() < 0 || floorMs == 0
                 ? 0.0 : metrics.p95LatencyMs() / floorMs);
         values.put("ScanFloorMs", settings == null ? 0L : settings.scanFloor().toMillis());
-        values.put("WritesEnabled", settings != null && settings.writesEnabled());
+        values.put("WritesEnabled", kind == RedfishDeviceKind.COOLING
+                && settings != null && settings.writesEnabled());
         values.put("LastWriteResult", lastWriteResult);
         return values;
     }
@@ -1179,14 +1238,12 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         return "";
     }
 
-    private static String firmwareSummary(DiscoveredService service) {
-        if (service == null || service.units().isEmpty()) {
-            return "";
-        }
+    private static String firmwareSummary(
+            List<org.redfishignition.core.discovery.ResourceRef> units) {
         List<String> parts = new ArrayList<>();
-        for (DiscoveredService.DiscoveredUnit unit : service.units()) {
-            String firmware = RedfishJson.text(unit.unit().snapshot(), "FirmwareVersion");
-            parts.add(unit.unit().id() + "=" + (firmware == null ? "unpublished" : firmware));
+        for (org.redfishignition.core.discovery.ResourceRef unit : units) {
+            String firmware = RedfishJson.text(unit.snapshot(), "FirmwareVersion");
+            parts.add(unit.id() + "=" + (firmware == null ? "unpublished" : firmware));
         }
         return String.join(", ", parts);
     }

@@ -1,0 +1,54 @@
+{
+  "@odata.type": "#Outlet.v1_5_0.Outlet",
+  "Id": "10",
+  "Name": "Outlet 10",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/10",
+  "OutletType": "IEC_60320_C13",
+  "ElectricalContext": "Line1ToNeutral",
+  "PhaseWiringType": "OnePhase3Wire",
+  "NominalVoltage": "AC230V",
+  "VoltageType": "AC",
+  "RatedCurrentAmps": 10.0,
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "PowerRestorePolicy": "LastState",
+  "PowerOnDelaySeconds": 0,
+  "PowerOffDelaySeconds": 0,
+  "Voltage": {
+    "Reading": 230.8
+  },
+  "CurrentAmps": {
+    "Reading": 2.14
+  },
+  "PowerWatts": {
+    "Reading": 470.0,
+    "ApparentVA": 494.7,
+    "PowerFactor": 0.95
+  },
+  "EnergykWh": {
+    "Reading": 1097.2
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "PowerLoadPercent": {
+    "Reading": 21.4
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Actions": {
+    "#Outlet.PowerControl": {
+      "target": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/10/Actions/Outlet.PowerControl"
+    },
+    "#Outlet.ResetMetrics": {
+      "target": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/10/Actions/Outlet.ResetMetrics"
+    }
+  },
+  "Links": {
+    "BranchCircuit": {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Branches/CB2"
+    }
+  }
+}

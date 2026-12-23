@@ -43,6 +43,15 @@ public final class Fixtures {
         return find("build/dmtf-public-cooling-unit");
     }
 
+    /** DMTF public-pdu mockup, same rule: fetched, never committed. */
+    public static Optional<Path> dmtfPduMockupDir() {
+        String property = System.getProperty("redfish.dmtfPduMockup");
+        if (property != null && Files.isDirectory(Path.of(property))) {
+            return Optional.of(Path.of(property));
+        }
+        return find("build/dmtf-public-pdu");
+    }
+
     private static Optional<Path> find(String relative) {
         Path dir = Path.of(System.getProperty("user.dir")).toAbsolutePath();
         while (dir != null) {

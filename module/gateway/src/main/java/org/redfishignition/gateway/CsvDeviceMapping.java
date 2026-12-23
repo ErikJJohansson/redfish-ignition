@@ -21,8 +21,16 @@ import java.util.List;
  */
 public final class CsvDeviceMapping {
 
-    /** One device ready to create: profile facts beside the driver config. */
-    public record MappedDevice(String name, String description, RedfishDeviceConfig config) {
+    /**
+     * One device ready to create: profile facts beside the driver config.
+     * {@code config} is the shared runtime shape for both types (a power
+     * row's writes flag was already refused by core's parser if set, and
+     * the store converts it to the power form shape, which has no such
+     * field, before anything is encoded).
+     */
+    public record MappedDevice(String name, String description,
+                               CsvProvisioning.DeviceType deviceType,
+                               RedfishDeviceConfig config) {
     }
 
     private CsvDeviceMapping() {
@@ -64,6 +72,6 @@ public final class CsvDeviceMapping {
             throw new IllegalArgumentException("device " + row.name() + ": "
                     + String.join("; ", errors));
         }
-        return new MappedDevice(row.name(), row.description(), config);
+        return new MappedDevice(row.name(), row.description(), row.deviceType(), config);
     }
 }

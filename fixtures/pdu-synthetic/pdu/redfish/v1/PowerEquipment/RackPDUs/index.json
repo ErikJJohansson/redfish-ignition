@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#PowerDistributionCollection.PowerDistributionCollection",
+  "Id": "RackPDUs",
+  "Name": "Rack PDUs",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1"
+    }
+  ],
+  "Members@odata.count": 1
+}

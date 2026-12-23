@@ -1,0 +1,68 @@
+{
+  "@odata.type": "#Circuit.v1_10_0.Circuit",
+  "Id": "CB1",
+  "Name": "Branch CB1",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Branches/CB1",
+  "CircuitType": "Branch",
+  "ElectricalContext": "Line1ToNeutral",
+  "PhaseWiringType": "OnePhase3Wire",
+  "NominalVoltage": "AC230V",
+  "RatedCurrentAmps": 16.0,
+  "BreakerState": "Normal",
+  "VoltageType": "AC",
+  "PowerState": "On",
+  "PowerEnabled": true,
+  "CurrentAmps": {
+    "Reading": 9.79
+  },
+  "Voltage": {
+    "Reading": 230.8
+  },
+  "PowerWatts": {
+    "Reading": 2191.3
+  },
+  "EnergykWh": {
+    "Reading": 3862.962
+  },
+  "FrequencyHz": {
+    "Reading": 50.02
+  },
+  "PowerLoadPercent": {
+    "Reading": 61.2
+  },
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Actions": {
+    "#Circuit.BreakerControl": {
+      "target": "/redfish/v1/PowerEquipment/TransferSwitches/1/Branches/CB1/Actions/Circuit.BreakerControl"
+    },
+    "#Circuit.ResetMetrics": {
+      "target": "/redfish/v1/PowerEquipment/TransferSwitches/1/Branches/CB1/Actions/Circuit.ResetMetrics"
+    }
+  },
+  "Links": {
+    "Outlets": [
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/1"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/2"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/3"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/4"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/5"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets/6"
+      }
+    ],
+    "Outlets@odata.count": 6
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#OutletGroupCollection.OutletGroupCollection",
+  "Id": "OutletGroups",
+  "Name": "Outlet Groups",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/OutletGroups",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/OutletGroups/Network"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/OutletGroups/Compute"
+    }
+  ],
+  "Members@odata.count": 2
+}

@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#OutletGroupCollection.OutletGroupCollection",
+  "Id": "OutletGroups",
+  "Name": "Outlet Groups",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/OutletGroups",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/OutletGroups/Compute"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/OutletGroups/Storage"
+    }
+  ],
+  "Members@odata.count": 2
+}

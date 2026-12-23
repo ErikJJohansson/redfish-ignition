@@ -1,0 +1,19 @@
+{
+  "@odata.type": "#Manager.v1_25_0.Manager",
+  "Id": "ATS1",
+  "Name": "Rack ATS Controller",
+  "@odata.id": "/redfish/v1/Managers/ATS1",
+  "ManagerType": "ManagementController",
+  "FirmwareVersion": "3.1.0",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Links": {
+    "ManagerForChassis": [
+      {
+        "@odata.id": "/redfish/v1/Chassis/ATS1"
+      }
+    ]
+  }
+}

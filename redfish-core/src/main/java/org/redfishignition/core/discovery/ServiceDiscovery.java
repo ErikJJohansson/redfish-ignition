@@ -5,21 +5,17 @@ import org.redfishignition.core.discovery.DiscoveredService.DiscoveredChassis;
 import org.redfishignition.core.discovery.DiscoveredService.DiscoveredUnit;
 import org.redfishignition.core.discovery.DiscoveredService.EquipmentKind;
 import org.redfishignition.core.discovery.DiscoveredService.Outcome;
-import org.redfishignition.core.transport.RedfishAuthException;
 import org.redfishignition.core.transport.RedfishClient;
 import org.redfishignition.core.transport.RedfishException;
-import org.redfishignition.core.transport.RedfishHttpException;
 import org.redfishignition.core.transport.RedfishJson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * Link-following discovery (DESIGN section 3). Never hardcodes IDs or
@@ -38,14 +34,7 @@ import java.util.Set;
 public final class ServiceDiscovery {
 
     private static final Logger LOG = LoggerFactory.getLogger(ServiceDiscovery.class);
-    private static final int MAX_COLLECTION_PAGES = 100;
-    /**
-     * Total resources one discovery pass will fetch. A CDU is dozens, a big
-     * chassis sensor list is hundreds; a stack publishing a hundred thousand
-     * members is a defect or an attack, and either way discovery stops by
-     * name instead of walking it for an hour.
-     */
-    static final int DEFAULT_MAX_RESOURCES = 5000;
+    static final int DEFAULT_MAX_RESOURCES = ResourceWalker.DEFAULT_MAX_RESOURCES;
 
     private static final Map<String, EquipmentKind> UNIT_COLLECTIONS = new LinkedHashMap<>();
 
@@ -58,12 +47,14 @@ public final class ServiceDiscovery {
 
     private final RedfishClient client;
     private final int maxResources;
-    private boolean capWarned;
 
     // Per-pass state, reset in discover().
-    private Map<String, JsonNode> cache;
-    private List<String> warnings;
+    private ResourceWalker walker;
     private Map<String, DiscoveredChassis> chassisByUri;
+
+    private List<String> warnings() {
+        return walker.warnings();
+    }
 
     public ServiceDiscovery(RedfishClient client) {
         this(client, DEFAULT_MAX_RESOURCES);
@@ -75,11 +66,9 @@ public final class ServiceDiscovery {
     }
 
     public synchronized DiscoveredService discover() throws RedfishException {
-        cache = new LinkedHashMap<>();
-        warnings = new ArrayList<>();
+        walker = new ResourceWalker(client, maxResources);
         chassisByUri = new LinkedHashMap<>();
 
-        capWarned = false;
         String rootUri = client.config().serviceRootPath();
         // Always a fresh root. The client caches it from auth, and a cached
         // root makes re-discovery blind to exactly the change it exists for:
@@ -87,20 +76,20 @@ public final class ServiceDiscovery {
         // never be seen, however often an empty tree retried.
         client.invalidateServiceRoot();
         JsonNode root = client.serviceRoot();
-        cache.put(rootUri, root);
+        walker.seed(rootUri, root);
         ProtocolFeatures features = ProtocolFeatures.fromServiceRoot(root);
         String version = RedfishJson.text(root, "RedfishVersion");
 
         String chassisCollection = RedfishJson.link(root, "Chassis");
         if (chassisCollection != null) {
-            for (ResourceRef ref : fetchCollection(chassisCollection)) {
+            for (ResourceRef ref : walker.fetchCollection(chassisCollection)) {
                 discoverChassis(ref);
             }
         }
         List<ResourceRef> managers = new ArrayList<>();
         String managersCollection = RedfishJson.link(root, "Managers");
         if (managersCollection != null) {
-            managers.addAll(fetchCollection(managersCollection));
+            managers.addAll(walker.fetchCollection(managersCollection));
         }
 
         List<DiscoveredUnit> units = new ArrayList<>();
@@ -113,7 +102,7 @@ public final class ServiceDiscovery {
             outcome = Outcome.NO_COOLING_EQUIPMENT;
             detail = "service root publishes no ThermalEquipment link";
         } else {
-            Optional<JsonNode> thermal = fetch(thermalUri);
+            Optional<JsonNode> thermal = walker.fetch(thermalUri);
             if (thermal.isEmpty()) {
                 outcome = Outcome.NO_COOLING_EQUIPMENT;
                 detail = "ThermalEquipment link " + thermalUri + " did not answer";
@@ -123,13 +112,13 @@ public final class ServiceDiscovery {
                     if (collection == null) {
                         continue;
                     }
-                    for (ResourceRef unit : fetchCollection(collection)) {
+                    for (ResourceRef unit : walker.fetchCollection(collection)) {
                         units.add(discoverUnit(entry.getValue(), unit));
                     }
                 }
                 String loops = RedfishJson.link(thermal.get(), "CoolingLoops");
                 if (loops != null) {
-                    coolingLoops.addAll(fetchCollection(loops));
+                    coolingLoops.addAll(walker.fetchCollection(loops));
                 }
                 if (units.isEmpty()) {
                     outcome = Outcome.NO_COOLING_EQUIPMENT;
@@ -141,36 +130,36 @@ public final class ServiceDiscovery {
             }
         }
         LOG.info("Discovery of {}: {} ({}), {} chassis, {} warning(s)",
-                client.config().deviceKey(), outcome, detail, chassisByUri.size(), warnings.size());
+                client.config().deviceKey(), outcome, detail, chassisByUri.size(), warnings().size());
         return new DiscoveredService(
                 ResourceRef.of(rootUri, root), version, features, outcome, detail,
                 List.copyOf(units), List.copyOf(coolingLoops),
                 List.copyOf(chassisByUri.values()), List.copyOf(managers),
-                List.copyOf(warnings), client.clock().instant());
+                List.copyOf(warnings()), client.clock().instant());
     }
 
     // ---- units and chassis ----------------------------------------------
 
     private DiscoveredUnit discoverUnit(EquipmentKind kind, ResourceRef unit) throws RedfishException {
         JsonNode node = unit.snapshot();
-        Optional<ResourceRef> leakDetection = linkedResource(node, "LeakDetection");
+        Optional<ResourceRef> leakDetection = walker.linkedResource(node, "LeakDetection");
 
         List<String> chassisUris = new ArrayList<>();
         JsonNode links = node.get("Links");
         JsonNode chassisLinks = links == null ? null : links.get("Chassis");
         if (chassisLinks != null && chassisLinks.isArray()) {
             for (JsonNode link : chassisLinks) {
-                String uri = normalized(RedfishJson.odataId(link));
+                String uri = walker.normalized(RedfishJson.odataId(link));
                 if (uri == null) {
                     continue;
                 }
                 chassisUris.add(uri);
                 if (!chassisByUri.containsKey(uri)) {
-                    fetch(uri).ifPresent(body -> {
+                    walker.fetch(uri).ifPresent(body -> {
                         try {
                             discoverChassis(ResourceRef.of(uri, body));
                         } catch (RedfishException e) {
-                            warnings.add("chassis " + uri + ": " + e.getMessage());
+                            walker.warn("chassis " + uri + ": " + e.getMessage());
                         }
                     });
                 }
@@ -178,14 +167,14 @@ public final class ServiceDiscovery {
         }
 
         return new DiscoveredUnit(kind, unit,
-                subcollection(node, "PrimaryCoolantConnectors"),
-                subcollection(node, "SecondaryCoolantConnectors"),
-                subcollection(node, "Pumps"),
-                subcollection(node, "Filters"),
-                subcollection(node, "Reservoirs"),
+                walker.subcollection(node, "PrimaryCoolantConnectors"),
+                walker.subcollection(node, "SecondaryCoolantConnectors"),
+                walker.subcollection(node, "Pumps"),
+                walker.subcollection(node, "Filters"),
+                walker.subcollection(node, "Reservoirs"),
                 leakDetection,
                 leakDetectors(leakDetection, chassisUris),
-                linkedResource(node, "EnvironmentMetrics"),
+                walker.linkedResource(node, "EnvironmentMetrics"),
                 List.copyOf(chassisUris));
     }
 
@@ -207,9 +196,9 @@ public final class ServiceDiscovery {
                         continue;
                     }
                     for (JsonNode detector : detectors) {
-                        String uri = normalized(RedfishJson.text(detector, "DataSourceUri"));
+                        String uri = walker.normalized(RedfishJson.text(detector, "DataSourceUri"));
                         if (uri != null && !byUri.containsKey(uri)) {
-                            fetch(uri).ifPresent(body -> byUri.put(uri, ResourceRef.of(uri, body)));
+                            walker.fetch(uri).ifPresent(body -> byUri.put(uri, ResourceRef.of(uri, body)));
                         }
                     }
                 }
@@ -226,7 +215,7 @@ public final class ServiceDiscovery {
         if (leakDetection.isPresent()) {
             String oldCollection = RedfishJson.link(leakDetection.get().snapshot(), "LeakDetectors");
             if (oldCollection != null) {
-                for (ResourceRef detector : fetchCollection(oldCollection)) {
+                for (ResourceRef detector : walker.fetchCollection(oldCollection)) {
                     byUri.putIfAbsent(detector.uri(), detector);
                 }
             }
@@ -240,100 +229,10 @@ public final class ServiceDiscovery {
         }
         JsonNode node = chassis.snapshot();
         chassisByUri.put(chassis.uri(), new DiscoveredChassis(chassis,
-                subcollection(node, "Sensors"),
-                subcollection(node, "Controls"),
-                subcollection(node, "LeakDetectors"),
-                linkedResource(node, "EnvironmentMetrics")));
+                walker.subcollection(node, "Sensors"),
+                walker.subcollection(node, "Controls"),
+                walker.subcollection(node, "LeakDetectors"),
+                walker.linkedResource(node, "EnvironmentMetrics")));
     }
 
-    // ---- fetching ---------------------------------------------------------
-
-    private List<ResourceRef> subcollection(JsonNode node, String field) throws RedfishException {
-        String collection = RedfishJson.link(node, field);
-        return collection == null ? List.of() : fetchCollection(collection);
-    }
-
-    private Optional<ResourceRef> linkedResource(JsonNode node, String field) throws RedfishException {
-        String uri = normalized(RedfishJson.link(node, field));
-        if (uri == null) {
-            return Optional.empty();
-        }
-        return fetch(uri).map(body -> ResourceRef.of(uri, body));
-    }
-
-    /** Collection members, following {@code Members@odata.nextLink} paging. */
-    private List<ResourceRef> fetchCollection(String collectionUri) throws RedfishException {
-        List<ResourceRef> members = new ArrayList<>();
-        Set<String> seenMembers = new HashSet<>();
-        Set<String> seenPages = new HashSet<>();
-        String page = normalized(collectionUri);
-        int pages = 0;
-        while (page != null && pages++ < MAX_COLLECTION_PAGES && seenPages.add(page)) {
-            Optional<JsonNode> body = fetch(page);
-            if (body.isEmpty()) {
-                break;
-            }
-            JsonNode memberArray = body.get().get("Members");
-            if (memberArray != null && memberArray.isArray()) {
-                for (JsonNode member : memberArray) {
-                    String uri = normalized(RedfishJson.odataId(member));
-                    if (uri != null && seenMembers.add(uri)) {
-                        // Keyed by the requested URI, not the declared
-                        // @odata.id: trees in the wild contain copy-paste
-                        // IDs, and the declaration would lose a member.
-                        fetch(uri).ifPresent(memberBody -> members.add(ResourceRef.of(uri, memberBody)));
-                    }
-                }
-            }
-            page = normalized(RedfishJson.text(body.get(), "Members@odata.nextLink"));
-        }
-        return List.copyOf(members);
-    }
-
-    /**
-     * Cached GET. HTTP failures on individual resources become warnings
-     * (one vanished sensor must not fail discovery); auth, TLS and
-     * transport failures are device-level and propagate.
-     */
-    private Optional<JsonNode> fetch(String uri) throws RedfishException {
-        String normalized = normalized(uri);
-        if (normalized == null) {
-            return Optional.empty();
-        }
-        JsonNode cached = cache.get(normalized);
-        if (cached != null) {
-            return Optional.of(cached);
-        }
-        if (cache.size() >= maxResources) {
-            if (!capWarned) {
-                capWarned = true;
-                warnings.add("discovery stopped at " + maxResources
-                        + " resources; the service publishes more than a cooling"
-                        + " controller plausibly holds, and the tree is truncated");
-            }
-            return Optional.empty();
-        }
-        try {
-            JsonNode body = client.get(normalized);
-            cache.put(normalized, body);
-            return Optional.of(body);
-        } catch (RedfishAuthException e) {
-            throw e;
-        } catch (RedfishHttpException e) {
-            warnings.add(e.getMessage());
-            return Optional.empty();
-        }
-    }
-
-    private String normalized(String uri) {
-        if (uri == null) {
-            return null;
-        }
-        try {
-            return client.normalizePath(uri);
-        } catch (IllegalArgumentException e) {
-            warnings.add("refused published URI: " + e.getMessage());
-            return null;
-        }
-    }
 }

@@ -83,6 +83,22 @@ class CsvImportTest {
     }
 
     @Test
+    void powerRowSkippedOverAnExistingNameSaysSo() {
+        // Create-only plus two types: a power row whose name a cooling
+        // device already holds must not read as success. The row was not
+        // applied and the existing type stands, in the report's words.
+        FakeStore store = new FakeStore();
+        store.existing.add("rack-7");
+        CsvImport.Report report = new CsvImport(store).importCsv(
+                "name,address,device_type,writes_enabled\n"
+                        + "rack-7,192.0.2.20,power,false\n", false);
+        assertEquals(1, report.count(CsvImport.Outcome.SKIPPED_EXISTS));
+        assertTrue(report.rows().get(0).detail().contains("power row was not applied"),
+                report.rows().toString());
+        assertTrue(store.created.isEmpty());
+    }
+
+    @Test
     void storeFailureIsARowNotAnExplosion() {
         FakeStore store = new FakeStore();
         store.failOn = "cdu-a1";
@@ -107,7 +123,8 @@ class CsvImportTest {
                 + "cdu-a1,192.0.2.11,443,tofu,,monitor,vault:cdu-monitor,1000,2,false,Row A\n");
         CsvDeviceMapping.MappedDevice mapped = CsvDeviceMapping.map(parsed.devices().get(0));
         RedfishDeviceExtensionPoint extensionPoint = new RedfishDeviceExtensionPoint();
-        Resource resource = GatewayCsvDeviceStore.buildResource(mapped, extensionPoint);
+        Resource resource = GatewayCsvDeviceStore.buildResource(mapped, extensionPoint,
+                new RedfishPowerDeviceExtensionPoint());
 
         assertEquals("cdu-a1", resource.getResourceName());
         assertEquals("core", resource.getCollectionName());
@@ -119,7 +136,8 @@ class CsvImportTest {
         assertFalse(json.contains("hunter"), json);
 
         DecodedResource<ExtensionPointConfig<DeviceProfileConfig, ?>> decoded =
-                GatewayCsvDeviceStore.codec(extensionPoint).decode(resource);
+                GatewayCsvDeviceStore.codec(extensionPoint, new RedfishPowerDeviceExtensionPoint())
+                        .decode(resource);
         assertEquals(RedfishDeviceExtensionPoint.TYPE_ID, decoded.config().profile().type());
         RedfishDeviceConfig settings =
                 (RedfishDeviceConfig) decoded.config().settings().orElseThrow();

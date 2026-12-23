@@ -32,8 +32,13 @@ public record Extraction(Kind kind, List<String> propertyPath, String jsonPointe
         propertyPath = propertyPath == null ? List.of() : List.copyOf(propertyPath);
     }
 
-    public static Extraction excerpt(String property) {
-        return new Extraction(Kind.SENSOR_EXCERPT, List.of(property), null, null);
+    /**
+     * A sensor excerpt, top-level ({@code PowerWatts}) or nested
+     * ({@code PolyPhaseCurrentAmps.Line1} on a Circuit). The path names the
+     * excerpt object; the tag is its Reading.
+     */
+    public static Extraction excerpt(String... propertyPath) {
+        return new Extraction(Kind.SENSOR_EXCERPT, List.of(propertyPath), null, null);
     }
 
     public static Extraction field(String... path) {

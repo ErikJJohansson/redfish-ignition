@@ -39,7 +39,10 @@ public final class DriverDiagnostics {
                     "Last fault in words, with the HTTP status or refusal name where there is one. Empty when none"),
             new DiagTag("BaseUri", ValueType.STRING, "Redfish service base URI (no credentials, ever)"),
             new DiagTag("DiscoveredAt", ValueType.STRING, "Discovery snapshot time, ISO-8601. Empty until discovery succeeds"),
-            new DiagTag("Units", ValueType.LONG, "Cooling units found at discovery"),
+            new DiagTag("Units", ValueType.LONG, "Equipment units found at discovery (cooling units, or rack PDUs and transfer switches)"),
+            new DiagTag("DeviceType", ValueType.STRING, "cooling or power: which curated model this device runs"),
+            new DiagTag("UnclaimedCollections", ValueType.STRING,
+                    "Power only: equipment collections the service publishes that this driver deliberately does not claim (floor PDUs, switchgear, power shelves, buses), named so found-not-claimed is distinguishable from not-there. Empty otherwise"),
             new DiagTag("BrowsedTags", ValueType.LONG, "Curated tags in the browse tree"),
             new DiagTag("FirmwareVersions", ValueType.STRING,
                     "Unit firmware as published, unit by unit. Also at each unit's Info/FirmwareVersion"),
@@ -51,7 +54,7 @@ public final class DriverDiagnostics {
             new DiagTag("LastRediscovery", ValueType.STRING,
                     "Last auto re-discovery in words: when, and what changed or why it failed. Empty until one runs"),
             new DiagTag("EmptyTreeRetry", ValueType.STRING,
-                    "When discovery found no cooling units: the bounded re-discovery backoff in words, because an empty tree polls nothing and no 404 can trigger recovery. Empty when equipment is present"),
+                    "When discovery found no equipment units: the bounded re-discovery backoff in words, because an empty tree polls nothing and no 404 can trigger recovery. Empty when equipment is present"),
             new DiagTag("ScanFloorClampedTags", ValueType.LONG,
                     "Subscribed tags whose tag group asked faster than the scan floor"),
             new DiagTag("ScanFloorClamping", ValueType.STRING,
@@ -81,9 +84,9 @@ public final class DriverDiagnostics {
                     "P95 request latency divided by the scan floor. Near or above 1, the controller cannot keep the asked-for rate"),
             new DiagTag("ScanFloorMs", ValueType.LONG, "Configured scan floor [ms]; faster tag groups are coalesced to it"),
             new DiagTag("WritesEnabled", ValueType.BOOLEAN,
-                    "Setpoint writes enabled for this device. Read-only is the default"),
+                    "Setpoint writes enabled for this device (cooling only; power has no writes setting and this is always false). Read-only is the default"),
             new DiagTag("LastWriteResult", ValueType.STRING,
-                    "Last setpoint write in words: accepted and read back, or refused by name. Empty until one is attempted"));
+                    "Last write in words: accepted and read back, or refused by name (every power write refuses: switching is deferred). Empty until one is attempted"));
 
     private DriverDiagnostics() {
     }

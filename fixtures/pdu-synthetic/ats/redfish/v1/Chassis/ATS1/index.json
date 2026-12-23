@@ -1,0 +1,27 @@
+{
+  "@odata.type": "#Chassis.v1_29_0.Chassis",
+  "Id": "ATS1",
+  "Name": "Rack ATS 1 Chassis",
+  "@odata.id": "/redfish/v1/Chassis/ATS1",
+  "ChassisType": "RackMount",
+  "Manufacturer": "Example Power",
+  "Model": "ATS-23032-12",
+  "SerialNumber": "SYN-ATS-0001",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "Sensors": {
+    "@odata.id": "/redfish/v1/Chassis/ATS1/Sensors"
+  },
+  "EnvironmentMetrics": {
+    "@odata.id": "/redfish/v1/Chassis/ATS1/EnvironmentMetrics"
+  },
+  "Links": {
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/ATS1"
+      }
+    ]
+  }
+}

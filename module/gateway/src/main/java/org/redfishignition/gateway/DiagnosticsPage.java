@@ -35,7 +35,7 @@ final class DiagnosticsPage {
                 <html lang="en"><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <meta http-equiv="refresh" content="5">
-                <title>Redfish cooling diagnostics</title>
+                <title>Redfish diagnostics</title>
                 <style>
                   body{font-family:system-ui,sans-serif;margin:1.5rem;max-width:72rem;
                        background:#111418;color:#e6e9ec}
@@ -49,7 +49,7 @@ final class DiagnosticsPage {
                   td.k{width:16rem;color:#9fb0bd}
                   code{font-family:ui-monospace,monospace;font-size:.8rem}
                 </style></head><body>
-                <h1>Redfish cooling diagnostics</h1>
+                <h1>Redfish diagnostics</h1>
                 """);
         html.append("<p class=\"muted\">").append(devices.size())
                 .append(" device(s) &middot; ").append(escape(now.toString()))

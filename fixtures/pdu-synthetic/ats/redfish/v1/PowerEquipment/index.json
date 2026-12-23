@@ -1,0 +1,13 @@
+{
+  "@odata.type": "#PowerEquipment.v1_2_3.PowerEquipment",
+  "Id": "PowerEquipment",
+  "Name": "Power Equipment",
+  "@odata.id": "/redfish/v1/PowerEquipment",
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK"
+  },
+  "TransferSwitches": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches"
+  }
+}

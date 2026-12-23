@@ -1,0 +1,25 @@
+{
+  "@odata.type": "#PowerDistributionMetrics.v1_5_0.PowerDistributionMetrics",
+  "Id": "Metrics",
+  "Name": "Summary Metrics",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Metrics",
+  "PowerWatts": {
+    "Reading": 15239.6,
+    "ApparentVA": 15735.9,
+    "PowerFactor": 0.968
+  },
+  "EnergykWh": {
+    "Reading": 27341.412
+  },
+  "PowerLoadPercent": {
+    "Reading": 73.0
+  },
+  "TemperatureCelsius": {
+    "Reading": 24.0,
+    "DataSourceUri": "/redfish/v1/Chassis/PDU1/Sensors/InletTemperature"
+  },
+  "HumidityPercent": {
+    "Reading": 42.0,
+    "DataSourceUri": "/redfish/v1/Chassis/PDU1/Sensors/InletHumidity"
+  }
+}

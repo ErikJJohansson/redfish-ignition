@@ -1,0 +1,117 @@
+{
+  "@odata.type": "#OutletCollection.OutletCollection",
+  "Id": "Outlets",
+  "Name": "Outlets",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/1"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/2"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/3"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/4"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/5"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/6"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/7"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/8"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/9"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/10"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/11"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/12"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/13"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/14"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/15"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/16"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/17"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/18"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/19"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/20"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/21"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/22"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/23"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/24"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/25"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/26"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/27"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/28"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/29"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/30"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/31"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/32"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/33"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/34"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/35"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets/36"
+    }
+  ],
+  "Members@odata.count": 36
+}

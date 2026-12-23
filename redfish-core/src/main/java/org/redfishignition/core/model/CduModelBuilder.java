@@ -112,6 +112,11 @@ public final class CduModelBuilder {
             }
         }
         String value = sb.toString();
+        // An Id is device text: a kilobyte of it is not a tag segment.
+        // Truncation can collide, which Segments already suffixes apart.
+        if (value.length() > 64) {
+            value = value.substring(0, 64);
+        }
         return value.endsWith("_") ? value.substring(0, value.length() - 1) : value;
     }
 
@@ -129,7 +134,7 @@ public final class CduModelBuilder {
     }
 
     /** Case-insensitive uniqueness within one parent folder, deterministic suffixes. */
-    private static final class Segments {
+    static final class Segments {
         private final Set<String> used = new LinkedHashSet<>();
 
         String allocate(String desired) {

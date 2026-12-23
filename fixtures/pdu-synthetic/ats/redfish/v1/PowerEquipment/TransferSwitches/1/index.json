@@ -1,0 +1,72 @@
+{
+  "@odata.type": "#PowerDistribution.v1_7_0.PowerDistribution",
+  "Id": "1",
+  "Name": "Rack ATS 1",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1",
+  "EquipmentType": "AutomaticTransferSwitch",
+  "Manufacturer": "Example Power",
+  "Model": "ATS-23032-12",
+  "SerialNumber": "SYN-ATS-0001",
+  "PartNumber": "ATS23032-A",
+  "FirmwareVersion": "3.1.0",
+  "Version": "B1",
+  "PowerCapacityVA": 7360,
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK",
+    "HealthRollup": "OK"
+  },
+  "Mains": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains"
+  },
+  "Branches": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Branches"
+  },
+  "Outlets": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Outlets"
+  },
+  "OutletGroups": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/OutletGroups"
+  },
+  "Metrics": {
+    "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Metrics"
+  },
+  "MainsRedundancy": {
+    "RedundancyType": "Failover",
+    "MinNeededInGroup": 1,
+    "MaxSupportedInGroup": 2,
+    "RedundancyGroup": [
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains/SourceA"
+      },
+      {
+        "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains/SourceB"
+      }
+    ],
+    "Status": {
+      "State": "Enabled",
+      "Health": "OK"
+    }
+  },
+  "TransferConfiguration": {
+    "ActiveMainsId": "SourceA",
+    "PreferredMainsId": "SourceA",
+    "AutoTransferEnabled": true,
+    "RetransferEnabled": true,
+    "RetransferDelaySeconds": 30,
+    "ClosedTransitionAllowed": false,
+    "TransferInhibit": false
+  },
+  "Links": {
+    "Chassis": [
+      {
+        "@odata.id": "/redfish/v1/Chassis/ATS1"
+      }
+    ],
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/ATS1"
+      }
+    ]
+  }
+}

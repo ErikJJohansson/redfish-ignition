@@ -1,0 +1,27 @@
+{
+  "@odata.type": "#CircuitCollection.CircuitCollection",
+  "Id": "Branches",
+  "Name": "Branches",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB1"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB2"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB3"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB4"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB5"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches/CB6"
+    }
+  ],
+  "Members@odata.count": 6
+}

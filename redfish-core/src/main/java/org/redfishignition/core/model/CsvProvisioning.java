@@ -37,7 +37,18 @@ public final class CsvProvisioning {
 
     public static final List<String> COLUMNS = List.of(
             "name", "address", "port", "tls_mode", "fingerprint", "username", "secret_ref",
-            "scan_floor_ms", "concurrency", "writes_enabled", "description");
+            "scan_floor_ms", "concurrency", "writes_enabled", "description", "device_type");
+
+    /**
+     * Which device type a row provisions. Absent or blank is cooling, so a
+     * spreadsheet written before power existed imports unchanged; a power
+     * row must say so, because pointing the cooling model at a PDU (or the
+     * reverse) is a typed no-equipment outcome an operator would rather
+     * learn about at import than at 2 a.m.
+     */
+    public enum DeviceType {
+        COOLING, POWER
+    }
 
     private static final Set<String> FORBIDDEN_COLUMNS = Set.of(
             "password", "passwd", "pass", "secret", "token", "api_key", "apikey",
@@ -47,7 +58,16 @@ public final class CsvProvisioning {
     public record DeviceProvision(String name, String address, int port, TlsMode tlsMode,
                                   String fingerprint, String username, String secretRef,
                                   long scanFloorMs, int concurrency, boolean writesEnabled,
-                                  String description) {
+                                  String description, DeviceType deviceType) {
+
+        /** Pre-power shape: cooling, as every existing caller meant. */
+        public DeviceProvision(String name, String address, int port, TlsMode tlsMode,
+                               String fingerprint, String username, String secretRef,
+                               long scanFloorMs, int concurrency, boolean writesEnabled,
+                               String description) {
+            this(name, address, port, tlsMode, fingerprint, username, secretRef,
+                    scanFloorMs, concurrency, writesEnabled, description, DeviceType.COOLING);
+        }
     }
 
     /** Why one row (1-based line, header is line 1) did not validate. */
@@ -187,11 +207,30 @@ public final class CsvProvisioning {
         int concurrency = integer(f, "concurrency", 2, 1, 4, errors);
         boolean writes = bool(f.getOrDefault("writes_enabled", ""), errors);
         String description = blankToNull(f.getOrDefault("description", ""));
+        DeviceType deviceType = deviceType(f.getOrDefault("device_type", ""), errors);
+        if (deviceType == DeviceType.POWER && writes) {
+            // Not silently coerced to false: a spreadsheet asking for outlet
+            // switching deserves a named refusal, not a device that quietly
+            // does something else (docs/POWER-WRITES.md).
+            errors.add("writes_enabled=true refused for device_type=power: rack power is "
+                    + "read-only metering, switching is deferred and disabled");
+        }
 
         return errors.isEmpty()
                 ? new DeviceProvision(name, address, port, tlsMode, fingerprint, username,
-                        secretRef, scanFloorMs, concurrency, writes, description)
+                        secretRef, scanFloorMs, concurrency, writes, description, deviceType)
                 : null;
+    }
+
+    private static DeviceType deviceType(String value, List<String> errors) {
+        return switch (value.toLowerCase(Locale.ROOT)) {
+            case "", "cooling", "cdu" -> DeviceType.COOLING;
+            case "power", "pdu", "rack_pdu", "transfer_switch" -> DeviceType.POWER;
+            default -> {
+                errors.add("device_type '" + value + "' must be cooling or power");
+                yield null;
+            }
+        };
     }
 
     private static TlsMode tlsMode(String value, List<String> errors) {
@@ -251,7 +290,8 @@ public final class CsvProvisioning {
                     nullToBlank(d.fingerprint()), nullToBlank(d.username()),
                     nullToBlank(d.secretRef()), String.valueOf(d.scanFloorMs()),
                     String.valueOf(d.concurrency()), String.valueOf(d.writesEnabled()),
-                    nullToBlank(d.description()));
+                    nullToBlank(d.description()),
+                    d.deviceType().name().toLowerCase(Locale.ROOT));
             sb.append(String.join(",", fields.stream().map(CsvProvisioning::quote).toList()))
                     .append('\n');
         }

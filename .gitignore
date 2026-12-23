@@ -14,3 +14,5 @@ target/
 # Local device inventories, captures and credentials never belong in the tree.
 *.local.csv
 captures/
+# Fetched DMTF mockups (scripts/fetch_dmtf_mockup.py); never vendored.
+build/

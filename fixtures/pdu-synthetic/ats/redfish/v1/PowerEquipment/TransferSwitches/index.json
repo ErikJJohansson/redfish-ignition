@@ -1,0 +1,12 @@
+{
+  "@odata.type": "#PowerDistributionCollection.PowerDistributionCollection",
+  "Id": "TransferSwitches",
+  "Name": "Transfer Switches",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1"
+    }
+  ],
+  "Members@odata.count": 1
+}

@@ -92,8 +92,31 @@ public final class ValueExtractor {
         }
 
         Quality stateQuality = node.stateSensitive() ? stateQuality(stateOf(body)) : null;
+        if (stateQuality == null && !node.stateSensitive()
+                && node.extraction().kind() != Extraction.Kind.STATIC
+                && node.extraction().kind() != Extraction.Kind.RAW_POINTER
+                && !(node.extraction().propertyPath().size() > 0 && node.extraction().propertyPath().get(0).equals("Status"))) {
+            // Degraded and Disabled only degrade telemetry, but Absent or
+            // offline is not a state a curated tag can wear Good: an absent
+            // outlet reading PowerState "On" with good quality is a lie an
+            // operator acts on. Status itself stays readable (that is how
+            // the absence is seen), static discovery facts stand, and Raw/
+            // is the explicit escape hatch, left as published.
+            Quality absent = stateQuality(stateOf(body));
+            if (absent != null && absent.isBad()) {
+                stateQuality = absent;
+            }
+        }
         if (stateQuality != null && stateQuality.isBad()) {
             return new TagValue(node.path(), null, stateQuality, timestamp);
+        }
+        if (stateQuality == null && node.stateSensitive()
+                && "Tripped".equals(RedfishJson.text(body, "BreakerState"))) {
+            // A tripped breaker's 0 A is the truth, kept with care; the
+            // BreakerState tag itself is not state-sensitive and reads
+            // "Tripped" with good quality, which is what alarms on.
+            stateQuality = Quality.uncertain(Quality.Reason.BREAKER_TRIPPED,
+                    "BreakerState is Tripped");
         }
 
         Located located = locate(node, body);
@@ -213,11 +236,14 @@ public final class ValueExtractor {
     }
 
     private Located excerpt(TagNode node, JsonNode body) {
-        String property = node.extraction().propertyPath().get(0);
-        JsonNode excerpt = body.get(property);
-        if (excerpt == null) {
-            return Located.bad(Quality.bad(Quality.Reason.MISSING,
-                    property + " was present at discovery, is not now"));
+        String property = String.join(".", node.extraction().propertyPath());
+        JsonNode excerpt = body;
+        for (String segment : node.extraction().propertyPath()) {
+            if (excerpt == null || !excerpt.isObject() || !excerpt.has(segment)) {
+                return Located.bad(Quality.bad(Quality.Reason.MISSING,
+                        property + " was present at discovery, is not now"));
+            }
+            excerpt = excerpt.get(segment);
         }
         if (excerpt.isNull()) {
             return Located.bad(Quality.bad(Quality.Reason.NO_VALUE, property + " is null"));

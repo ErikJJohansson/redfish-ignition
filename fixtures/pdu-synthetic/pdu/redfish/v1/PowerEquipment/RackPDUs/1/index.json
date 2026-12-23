@@ -1,0 +1,46 @@
+{
+  "@odata.type": "#PowerDistribution.v1_7_0.PowerDistribution",
+  "Id": "1",
+  "Name": "Rack PDU 1",
+  "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1",
+  "EquipmentType": "RackPDU",
+  "Manufacturer": "Example Power",
+  "Model": "PDU-40032-36",
+  "SerialNumber": "SYN-PDU-0001",
+  "PartNumber": "PDU40032-A",
+  "FirmwareVersion": "3.1.0",
+  "Version": "B1",
+  "PowerCapacityVA": 22170,
+  "Status": {
+    "State": "Enabled",
+    "Health": "OK",
+    "HealthRollup": "OK"
+  },
+  "Mains": {
+    "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Mains"
+  },
+  "Branches": {
+    "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Branches"
+  },
+  "Outlets": {
+    "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Outlets"
+  },
+  "OutletGroups": {
+    "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/OutletGroups"
+  },
+  "Metrics": {
+    "@odata.id": "/redfish/v1/PowerEquipment/RackPDUs/1/Metrics"
+  },
+  "Links": {
+    "Chassis": [
+      {
+        "@odata.id": "/redfish/v1/Chassis/PDU1"
+      }
+    ],
+    "ManagedBy": [
+      {
+        "@odata.id": "/redfish/v1/Managers/PDU1"
+      }
+    ]
+  }
+}

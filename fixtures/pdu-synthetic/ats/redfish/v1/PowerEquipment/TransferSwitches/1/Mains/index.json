@@ -1,0 +1,15 @@
+{
+  "@odata.type": "#CircuitCollection.CircuitCollection",
+  "Id": "Mains",
+  "Name": "Mains",
+  "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains",
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains/SourceA"
+    },
+    {
+      "@odata.id": "/redfish/v1/PowerEquipment/TransferSwitches/1/Mains/SourceB"
+    }
+  ],
+  "Members@odata.count": 2
+}

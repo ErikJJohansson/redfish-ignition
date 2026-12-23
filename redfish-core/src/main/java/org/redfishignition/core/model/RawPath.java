@@ -109,7 +109,7 @@ public record RawPath(String resourceUri, String jsonPointer) {
             // One decode already happened; a still-encoded separator or dot
             // segment is a second decode waiting on the controller.
             String decoded = segment.replaceAll("(?i)%2e", ".")
-                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\");
+                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\\\");
             if (decoded.equals("..") || decoded.equals(".") || decoded.contains("/")
                     || decoded.contains("\\")) {
                 throw new RawPathException(Refusal.ESCAPE, "path escape refused: " + uri);

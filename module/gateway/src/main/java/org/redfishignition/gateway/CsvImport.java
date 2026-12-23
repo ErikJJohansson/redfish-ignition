@@ -96,18 +96,23 @@ public final class CsvImport {
         for (CsvDeviceMapping.MappedDevice device : mapped) {
             if (store.exists(device.name())) {
                 rows.add(new Row(device.name(), Outcome.SKIPPED_EXISTS,
-                        "a device with this name already exists; import is create-only"));
+                        "a device with this name already exists; import is create-only, so this "
+                                + device.deviceType().name().toLowerCase(java.util.Locale.ROOT)
+                                + " row was not applied and the existing device's type and "
+                                + "settings stand, whatever they are"));
                 continue;
             }
             if (dryRun) {
                 rows.add(new Row(device.name(), Outcome.WOULD_CREATE,
-                        device.config().connection().address()));
+                        device.deviceType().name().toLowerCase(java.util.Locale.ROOT)
+                                + " " + device.config().connection().address()));
                 continue;
             }
             try {
                 store.create(device);
                 rows.add(new Row(device.name(), Outcome.CREATED,
-                        device.config().connection().address()));
+                        device.deviceType().name().toLowerCase(java.util.Locale.ROOT)
+                                + " " + device.config().connection().address()));
             } catch (Exception e) {
                 rows.add(new Row(device.name(), Outcome.FAILED,
                         e.getMessage() == null ? e.toString() : e.getMessage()));

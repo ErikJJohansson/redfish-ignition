@@ -33,9 +33,13 @@ import java.util.concurrent.Executor;
  * <ul>
  *   <li>Tags coalesce by resource — twenty tags on one connector in one
  *       read are one GET, exactly as in the poll plan.</li>
- *   <li>Resources fetch in parallel on the caller's executor, bounded by
- *       the client's per-device concurrency cap (the semaphore is in
- *       {@link RedfishClient}, so this class cannot exceed it).</li>
+ *   <li>Resources fetch in parallel on the caller's executor, but at most
+ *       the device's concurrency cap of workers is ever submitted, each
+ *       draining the rest. Submitting one task per resource and letting
+ *       the excess block on the client's semaphore is the fleet-starvation
+ *       shape the multi-device soak measured in the poll engine, and a
+ *       whole sensor-per-reading PDU read on demand is hundreds of
+ *       resources: the shared pool would be this device's queue.</li>
  *   <li>The scan floor holds: a resource fetched on demand within the
  *       floor answers from that fetch, with its original acquisition
  *       timestamp. A client reading in a 50 ms loop therefore costs the
@@ -100,10 +104,15 @@ public final class OnDemandReader {
         List<String> resources = resolved.values().stream()
                 .map(TagNode::sourceUri).distinct().toList();
         Map<String, ResourceUpdate> updates = new ConcurrentHashMap<>();
+        java.util.Queue<String> due = new java.util.concurrent.ConcurrentLinkedQueue<>(resources);
         List<CompletableFuture<Void>> fetches = new ArrayList<>();
-        for (String uri : resources) {
-            fetches.add(CompletableFuture.runAsync(
-                    () -> updates.put(uri, fetch(uri)), executor));
+        int workers = Math.min(client.config().maxConcurrentRequests(), resources.size());
+        for (int i = 0; i < workers; i++) {
+            fetches.add(CompletableFuture.runAsync(() -> {
+                for (String uri = due.poll(); uri != null; uri = due.poll()) {
+                    updates.put(uri, fetch(uri));
+                }
+            }, executor));
         }
         fetches.forEach(CompletableFuture::join);
         List<TagValue> values = new ArrayList<>(resolved.size());

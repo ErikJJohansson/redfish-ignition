@@ -55,7 +55,14 @@ public record Quality(Level level, Reason reason, String detail) {
         /** Never read successfully. */
         NO_DATA,
         /** Value present but not the type the tag holds (raw type change included). */
-        TYPE_MISMATCH
+        TYPE_MISMATCH,
+        /**
+         * {@code BreakerState} is {@code Tripped}: the readings beside it are
+         * the device's statement (typically an honest 0 A) and are kept, but
+         * a tripped circuit is not normal data. {@code Off} — breaker or
+         * outlet — is an operator state, not a fault, and stays good.
+         */
+        BREAKER_TRIPPED
     }
 
     public static Quality good() {

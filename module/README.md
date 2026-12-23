@@ -8,8 +8,16 @@ and translation at the boundary. If core ever needs an Ignition type, the
 layering is wrong.
 
 The module is the general **Redfish Driver**; equipment classes are
-device types under it, and **Redfish Cooling (CDU) is the first** (today
-the only one). No other device type is built or stubbed (D-23).
+device types under it. **Redfish Cooling (CDU)** was the first (D-23);
+**Redfish Power (PDU)** — rack PDUs and rack transfer switches in one
+type, classified by the service, metering first — is the second (D-24).
+The power form has no writes field at all: outlet switching, breaker and
+transfer control are deferred (`../docs/POWER-WRITES.md`), every power
+tag write refuses by name with nothing sent, and CSV rows select the type
+with optional `device_type` (absent = cooling). Power is simulator- and
+mockup-proven in core and unit-tested here; it has **not yet been
+live-gated in a gateway** — that gate is next, and cooling's gates do not
+transfer by analogy.
 
 **Status, plainly: simulator-proven in Ignition 8.3.10, hardware zero,
 unsigned.** Live gates (Dec 2026) installed it against the project
@@ -64,7 +72,7 @@ wrapper configuration — never on a production gateway.
 
 ## The device
 
-The cooling device type, as shipped today. One device = one Redfish service. Config, in the platform's generated
+Both device types, one runtime. One device = one Redfish service. Config, in the platform's generated
 extension-point form:
 
 - **Connection** — hostname/IP or full base URI, port, service root,
@@ -79,8 +87,9 @@ extension-point form:
   instructions in the file) and shows in diagnostics.
 - **Polling** — scan floor (default 1 s, minimum 100 ms), concurrency
   1–4 (default 2), timeouts, verified-`$expand` on/off, discovery retry.
-- **Writes** — off by default. On, only the five allowlisted
-  secondary-loop setpoints exist.
+- **Writes** — cooling only, off by default. On, only the five
+  allowlisted secondary-loop setpoints exist. The power form has no
+  writes section.
 
 Behaviour worth knowing before the first screen:
 

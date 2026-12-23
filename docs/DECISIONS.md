@@ -256,3 +256,48 @@ No scope change, stated plainly so the name cannot be cited as one: v1
 is CDUs, DESIGN section 12 non-goals stand (PDUs and power included), no
 stubs or speculative refactor were added. The seams a second type would
 touch are named in DESIGN section 2 instead of pre-built.
+
+## D-24 — Rack power is the second device type; metering first, switching deferred
+
+**Redfish Power (PDU)** joins Cooling in the extension-point list: rack
+PDUs and rack transfer switches, one type for both. They are the same
+schema (`PowerDistribution`), one service may publish both (DMTF's own
+mockup does), and discovery classifies each unit by the collection that
+linked it — a picker asking the operator to declare what is on the wire
+would be a second source of truth that can disagree with the service.
+Type id `org.redfishignition.RedfishPower`, stable forever. Floor PDUs,
+switchgear, power shelves and electrical buses are named as unclaimed in
+diagnostics and never walked; UPS has no shipped DMTF type and is not
+claimed either. This supersedes the power line in DESIGN section 12 and
+D-23's "none are built" — by decision entry, as D-23 required, not by
+scope creep. The reasoning for power second: inside the rack is where
+Redfish schema, shipping firmware and installed base actually overlap,
+and a PDU is the sensor-explosion case the coalescing engine exists for.
+
+Metering first. Outlet switching, breaker control / shunt trip, transfer
+control, restore policy, metrics reset and configuration writes are all
+deferred until their semantics — opt-in shape, allowlist, confirmation,
+audit — are decided, not merely implemented (`docs/POWER-WRITES.md`
+records a candidate design and states it is not approved). The power
+config form has **no writes field at all**: a disabled toggle would still
+be a promise, and a live one borrowed from cooling setpoints could drop a
+rack with a checkbox nobody reviewed for that purpose. No writer object
+exists on a power device; every tag write refuses by name in core's
+`PowerWrites` and puts nothing on the wire, and `writes_enabled=true` on
+a power CSV row is a named row error.
+
+Model calls arbitrated in the core chunk stand: published load percent
+only, schema units unrescaled, a tripped breaker makes telemetry
+Uncertain-with-value while the state tag reads Tripped with good quality,
+the excerpt is the poll source when a Sensor twin disagrees, and
+sensor-per-reading stacks pay per-sensor GETs honestly when `$expand` is
+not honoured. CSV gains optional `device_type` (absent = cooling, so old
+sheets import unchanged); the store encodes a power row as the power
+config shape, never as cooling with a flag off.
+
+Proof, stated at its real weight: simulator and DMTF-mockup only,
+hardware zero (D-12 stands). Against the dynamic simulator a fully
+subscribed 913-tag PDU scans in 8 GETs counted at the simulator; DMTF's
+197-resource public-pdu mockup (115 Sensors) discovers with no special
+cases into 566 tags over 36 source resources. The power device has not
+yet been live-gated in a gateway; that is its own gate.
