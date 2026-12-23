@@ -178,15 +178,15 @@ not yet taken.
 - UNECE `EngineeringUnits` properties, sampling-metrics page, and an idle
   health probe remain unbuilt (module README).
 
-## 9. Power: not live-gated, discovery cost, expanded bytes
+## 9. Power: discovery cost, expanded bytes
 
-- **The power device type has not run in a gateway.** Core is proven
-  against the dynamic simulator and DMTF's public-pdu mockup, and the
-  gateway wiring (extension point, form shape, CSV codec round-trip,
-  named write refusal) is unit-tested; browse, subscription and the
-  generated form in Ignition 8.3.10 are the next gate, not a claim.
-  Cooling's live gates do not transfer by analogy, however much code is
-  shared.
+- **Power is simulator-gated, not hardware-gated.** Live gate in
+  Ignition 8.3.10 on Dec 22, 2026: browse, whole-tree subscription at
+  8.00 requests a second for a 913-tag PDU, ATS transfer, write refusal
+  with nothing sent, restart persistence. Still unproven live: Designer
+  rendering, vendor payloads, `$expand`-ignored shapes in a gateway,
+  power certificate rotation. No real PDU or transfer switch has
+  answered this code.
 - **Sensor-per-reading discovery costs hundreds of GETs, once.** A PDU
   that publishes every reading as a Sensor resource is walked
   per-resource at discovery, bounded by the 5,000-resource cap. Polling

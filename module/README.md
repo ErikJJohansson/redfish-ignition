@@ -15,17 +15,20 @@ The power form has no writes field at all: outlet switching, breaker and
 transfer control are deferred (`../docs/POWER-WRITES.md`), every power
 tag write refuses by name with nothing sent, and CSV rows select the type
 with optional `device_type` (absent = cooling). Power is simulator- and
-mockup-proven in core and unit-tested here; it has **not yet been
-live-gated in a gateway** — that gate is next, and cooling's gates do not
-transfer by analogy.
+mockup-proven in core, unit-tested here, and **live-gated in Ignition
+8.3.10 on Dec 22, 2026** against the simulator (913-tag PDU, 8.00
+requests a second whole-tree, ATS transfer, writes refused with nothing
+sent). No real PDU has answered it.
 
 **Status, plainly: simulator-proven in Ignition 8.3.10, hardware zero,
 unsigned.** Live gates (Dec 2026) installed it against the project
 simulator and proved TOFU TLS, browse, coalesced polling counted at the
 simulator, fault quality, verified setpoint writes, raw paths, on-demand
 reads, 404 re-discovery, a 20-minute soak, and permission-gated routes.
-Auth with a gateway secret, the generated form, and Designer/internal
-tags were not in those gates (no admin session); no real CDU has answered
+The Dec 22, 2026 admin sitting added session/Basic auth from gateway
+secrets, the generated form, internal tags, diagnostics rendering and
+CSV apply; the power gate the same day covered the PDU/ATS type.
+Designer rendering is still unproven, and no real CDU or PDU has answered
 any of it. What remains open is listed at the bottom, in
 `../docs/KNOWN-ISSUES.md`, and in `../docs/DECISIONS.md` (D-16, D-21).
 
@@ -155,11 +158,9 @@ provisioning path; a browser POST also needs the platform CSRF token.
 
 ## Not done, named
 
-- **Hardware, auth, and the admin session.** No real CDU; session/Basic
-  auth with a gateway secret, the generated config form, Designer and
-  internal tags, diagnostics page rendering and CSV apply all still need
-  a gateway admin session the live gates did not have. Ranked in
-  `../docs/KNOWN-ISSUES.md`.
+- **Hardware and Designer.** No real CDU or PDU; Designer rendering,
+  OEM/vendor payloads and `$expand`-ignored shapes live remain unproven.
+  Ranked in `../docs/KNOWN-ISSUES.md`.
 - **Orphan polling** after abrupt external OPC client death is platform
   session-reaping behaviour, documented with the SDK investigation in
   `../docs/KNOWN-ISSUES.md` rather than watchdogged at the risk of
@@ -177,13 +178,11 @@ Live gates confirmed the root NodeId shape, writes through the address
 space, the durable device folder (TOFU pin across restarts), and positive
 sampling intervals with the scan floor held. External nodeless `Raw/`
 monitored items were refused by the platform; a read materialises an
-unbrowsed node, after which subscription works. Still open:
-
-1. Ignition's internal device subscriptions deliver monitored items for
-   manually addressed `Raw/` NodeIds with no node behind them.
-2. The generated config form renders the nested record, enum selects
-   with choices, and the secret field as annotated; enum and boolean
-   `@DefaultValue`s parse as written.
-3. Whether an internal tag group faster than the scan floor reaches the
-   driver unrevised (where `ScanFloorClamping` is aimed), and what an
-   internal item's Milo session looks like (the orphan-polling question).
+unbrowsed node, after which subscription works. The Dec 22, 2026 admin
+sitting also confirmed internal nodeless `Raw/` tags with no prior OPC
+read, the generated config form (nested record, enum selects, secret
+field, defaults), and measured the scan floor: the platform revises a
+50 ms tag group to the 1000 ms floor before the driver sees the ask, so
+`ScanFloorClamping` cannot fire as built (KNOWN-ISSUES issue 7). Still
+open: what an internal item's Milo session looks like (the
+orphan-polling question), and Designer rendering.

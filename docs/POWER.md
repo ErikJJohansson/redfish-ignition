@@ -8,8 +8,11 @@ against schema-shaped fixtures, the dynamic power simulator (913 tags in
 8 GETs a fully subscribed scan, counted at the simulator; breaker trip,
 ATS transfer, session wipe, sensor twins never double-polled, idle zero)
 and DMTF's public-pdu mockup (197 resources into 566 tags over 36 source
-resources, no special cases). **Not yet live-gated in a gateway, and no
-real PDU or transfer switch has validated any of this** (D-12 stands).
+resources, no special cases). **Live-gated in Ignition 8.3.10 on
+Dec 22, 2026** against the simulator (913-tag PDU at 8.00 requests a
+second whole-tree, 373-tag ATS transfer, writes refused with nothing
+sent, restart persistence); **no real PDU or transfer switch has
+validated any of this** (D-12 stands).
 Metering first; every write is deferred and refuses by name
 (`docs/POWER-WRITES.md`). A 20-PDU core spot soak (sensor-twin shape,
 whole tree at 1 s telemetry, counts at the simulators) held every fast

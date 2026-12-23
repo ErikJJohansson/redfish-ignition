@@ -22,6 +22,17 @@ tags by hand. There does not appear to be an existing Ignition Redfish
 driver. This project is an early, deliberate attempt to be one, scoped
 tightly enough to be good at the first job: CDUs.
 
+Rack power is the second job, and the more immediate one. DMTF's power
+schemas (`PowerDistribution`, `Circuit`, `Outlet`, and friends) have
+been stable since 2019.4, and rack PDU vendors have been shipping
+Redfish in firmware through 2025–2026, with public API guides to show
+for it. The alternative in most plants is still SNMP with a MIB per
+vendor, per-model OID maps, and no standard tree. A rack PDU should
+browse as a rack PDU — mains, branches, outlets, sensors — whoever
+made it. Metering first: outlet switching is deferred until its
+semantics are decided, because a fat-fingered setpoint is a bad day
+and 36 outlets switched off is a worse one.
+
 The shape of the driver:
 
 - **Curated tags, not a JSON crawl.** A CDU browses as a CDU: primary and
@@ -48,27 +59,40 @@ The shape of the driver:
 Early development, started December 2026.
 
 - **Simulator-proven, hardware zero.** No real CDU, PDU or transfer
-  switch has answered this code. The power type is proven against the
-  dynamic power simulator and DMTF's public-pdu mockup (913 tags in
-  8 GETs a scan, counted at the simulator; 566 tags over 36 source
-  resources from the mockup's 197) and has **not yet been live-gated in
-  a gateway**. Every power write refuses by name; there is no writes
-  setting on the power form. Development runs against this project's own dynamic CDU
-  simulator and DMTF's public mockups. Vendor Redfish stacks vary in
-  ways mockups do not, so treat every vendor-behaviour claim as
-  provisional until a real device says otherwise.
-- The Ignition module **has been installed and live-gated in Ignition
-  8.3.10** against the simulator (Dec 2026): TOFU TLS and pin-mismatch
-  refusal, browse, coalesced polling counted at the simulator (one GET
-  per resource per period, idle = zero requests), scan-floor clamping,
-  fault quality (blind leak detector bad, never false), setpoint writes
-  refused and verified by read-back, raw paths, on-demand reads, 404
-  re-discovery, a 20-minute soak with exact request counts, and
-  permission-gated diagnostics/CSV routes (401 without a session).
-- **Still unproven:** session/Basic auth with a gateway secret, the
-  generated config form and Designer/internal tags, diagnostics page
-  rendering and CSV apply in an admin session, OEM payloads, and any
-  hardware. The module is **unsigned**. The ranked ledger is
+  switch has answered this code. Development runs against this
+  project's own dynamic simulators (cooling and power, sharing no model
+  code with the client) and DMTF's public mockups. Vendor Redfish
+  stacks vary in ways mockups do not, so treat every vendor-behaviour
+  claim as provisional until a real device says otherwise.
+- **Cooling live-gated in Ignition 8.3.10** against the simulator
+  (Dec 2026): TOFU TLS and pin-mismatch refusal, session and Basic auth
+  from gateway secrets, the generated config form, internal tags
+  including nodeless `Raw/`, coalesced polling counted at the simulator
+  (one GET per resource per period, idle = zero requests), scan-floor
+  clamping, fault quality (blind leak detector bad, never false),
+  setpoint writes refused and verified by read-back, on-demand reads,
+  404 re-discovery, diagnostics page and JSON rendering, CSV apply with
+  a referenced secret, mid-poll certificate rotation, and a 20-minute
+  soak with exact request counts.
+- **Power live-gated in Ignition 8.3.10** (Dec 22, 2026), all steps
+  against the simulator: a 913-tag PDU and a 373-tag transfer switch,
+  whole tree subscribed at 8.00 requests a second with zero per-outlet
+  GETs, idle zero, breaker trip, ATS source loss and transfer with the
+  load staying Good, session wipe with exactly one re-auth, every
+  variable read-only, writes refused with zero POST/PATCH reaching the
+  simulator, and restart persistence. DMTF's 197-resource public-pdu
+  mockup also discovers with no special cases (566 tags over 36 source
+  resources).
+- **Fleet soaks, both types.** Twenty simulated CDUs and twenty
+  simulated PDUs, counts at the simulators: a slow, hanging or flapping
+  neighbour starved healthy devices badly in the first cooling soak
+  (worst −49%); submission-side limiting fixed it, and both fleets now
+  hold full cadence with 0% starvation, stale quality delivered
+  honestly. A filed ceiling remains: when a vendor ignores `$expand`,
+  large collections run below full rate (KNOWN-ISSUES issue 3).
+- **Still unproven:** any real hardware, Designer rendering, OEM and
+  vendor payloads, `$expand`-ignored behaviour live in a gateway, and
+  long-duration soaks. The module is **unsigned**. The ranked ledger is
   [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md), including orphan polling
   after abrupt external OPC client death — a platform session-reaping
   behaviour this driver documents rather than watchdogging.

@@ -300,4 +300,7 @@ hardware zero (D-12 stands). Against the dynamic simulator a fully
 subscribed 913-tag PDU scans in 8 GETs counted at the simulator; DMTF's
 197-resource public-pdu mockup (115 Sensors) discovers with no special
 cases into 566 tags over 36 source resources. The power device has not
-yet been live-gated in a gateway; that is its own gate.
+yet been live-gated in a gateway; that is its own gate. (Gate run
+Dec 22, 2026, simulator, Ignition 8.3.10: all steps passed — 913 tags
+at 8.00 requests a second whole-tree, ATS transfer, writes refused
+with nothing sent. Hardware still zero.)
