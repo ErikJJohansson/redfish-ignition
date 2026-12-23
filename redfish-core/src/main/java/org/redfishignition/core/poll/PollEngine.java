@@ -33,9 +33,15 @@ import java.util.concurrent.TimeUnit;
  * however many subscribers read from it.
  *
  * <p>The scheduler is supplied from outside — a module-wide pool shared
- * across devices, never a thread per device or per tag. Per-device
- * concurrency is the client's semaphore; this engine may submit more
- * due resources than the cap, they simply queue at the client.
+ * across devices, never a thread per device or per tag. Submission is
+ * limited here, to the device's concurrency cap: a tick starts at most
+ * that many poll workers, each draining due resources oldest-first, and
+ * the rest stay due in the engine. The first version submitted every due
+ * resource and let the excess block in the shared pool on the client's
+ * semaphore; the multi-device soak measured what that costs the fleet
+ * (one 2 s controller halved a fast neighbour's cadence, pool saturated,
+ * queue in the hundreds). The client semaphore remains the backstop for
+ * non-poll traffic (writes, on-demand reads, discovery) sharing the cap.
  *
  * <p>{@code $expand} is used only when advertised, verified against the
  * first response (some stacks silently ignore query parameters), and
@@ -108,6 +114,7 @@ public final class PollEngine implements AutoCloseable {
         Instant nextDue;
         boolean inFlight;
         String coveredBy;
+        PollStatus lastStatus; // last status delivered to listeners
 
         State(String uri, boolean collection) {
             this.uri = uri;
@@ -121,6 +128,9 @@ public final class PollEngine implements AutoCloseable {
     private final PollConfig config;
     private final Object lock = new Object();
     private final Map<String, State> states = new LinkedHashMap<>();
+
+    /** Poll workers submitted and not yet finished. Caller holds the lock. */
+    private int activeWorkers;
 
     private volatile ProtocolFeatures features;
     private volatile ExpandState expandState;
@@ -364,43 +374,116 @@ public final class PollEngine implements AutoCloseable {
     }
 
     /**
-     * Poll everything due now. Returns a future completing when this
-     * tick's polls finish; resources already in flight are skipped, so a
-     * slow controller never queues up behind itself.
+     * Poll everything due now. Returns a future completing when the
+     * workers this tick started finish; resources already in flight are
+     * skipped, so a slow controller never queues up behind itself.
+     *
+     * <p>At most the device concurrency cap of workers is ever submitted,
+     * however much is due — a device holds shared-pool threads only for
+     * requests it is actually making. Each worker drains due resources
+     * oldest-due first, so a device that cannot hold its asked-for rate
+     * still serves every resource in turn rather than starving the tail
+     * of its own map.
+     *
+     * <p>The tick also degrades quality on schedule: a resource past its
+     * grace whose poll is still waiting (queue, backoff, a hanging
+     * controller ahead of it) is delivered STALE here, once, instead of
+     * wearing Good with an old timestamp until a poll finally returns.
+     * Transitions only, so the shared scheduler never carries poll load.
      */
     public CompletableFuture<Void> tick() {
         Instant now = clock.instant();
-        List<State> due = new ArrayList<>();
+        List<Dispatch> stale = new ArrayList<>();
+        int workers;
         synchronized (lock) {
             for (State state : states.values()) {
-                if (state.coveredBy != null || state.subs.isEmpty() || state.inFlight) {
+                if (state.collection || state.subs.isEmpty() || state.lastSuccess == null
+                        || state.period == null
+                        || (state.lastStatus != PollStatus.GOOD
+                                && state.lastStatus != PollStatus.AGING)
+                        || !now.isAfter(state.lastSuccess.plus(grace(state)))) {
                     continue;
                 }
-                if (state.nextDue == null || !state.nextDue.isAfter(now)) {
-                    state.inFlight = true;
-                    due.add(state);
+                state.lastStatus = PollStatus.STALE;
+                stale.add(new Dispatch(listenersOf(state), new ResourceUpdate(
+                        state.uri, state.lastBody, state.lastSuccess, PollStatus.STALE,
+                        state.consecutiveFailures,
+                        state.lastError != null ? state.lastError : "poll overdue past grace",
+                        now)));
+            }
+            long due = states.values().stream().filter(state -> isDue(state, now)).count();
+            int slots = client.config().maxConcurrentRequests() - activeWorkers;
+            workers = (int) Math.max(0, Math.min(slots, due));
+            activeWorkers += workers;
+        }
+        stale.forEach(d -> dispatch(d.listeners(), d.update()));
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        for (int i = 0; i < workers; i++) {
+            futures.add(CompletableFuture.runAsync(this::drainDue, executor));
+        }
+        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+    }
+
+    private record Dispatch(List<ResourceListener> listeners, ResourceUpdate update) {
+    }
+
+    /** Caller holds the lock. */
+    private boolean isDue(State state, Instant now) {
+        return state.coveredBy == null && !state.subs.isEmpty() && !state.inFlight
+                && (state.nextDue == null || !state.nextDue.isAfter(now));
+    }
+
+    /**
+     * One poll worker: claim the oldest due resource, poll it, repeat
+     * until nothing is due. Exiting and giving the slot back happen under
+     * the same lock as the claim, so a tick can never see a full cap of
+     * workers that have all just left.
+     */
+    private void drainDue() {
+        while (true) {
+            State state;
+            synchronized (lock) {
+                Instant now = clock.instant();
+                state = null;
+                for (State candidate : states.values()) {
+                    if (!isDue(candidate, now)) {
+                        continue;
+                    }
+                    if (state == null || dueAt(candidate).isBefore(dueAt(state))) {
+                        state = candidate;
+                    }
+                }
+                if (state == null) {
+                    activeWorkers--;
+                    return;
+                }
+                state.inFlight = true;
+            }
+            try {
+                if (state.collection) {
+                    pollCollection(state);
+                } else {
+                    pollSingle(state, true);
+                }
+            } catch (RuntimeException e) {
+                // Back off rather than reclaim the same resource in a tight
+                // loop: its next due time was never advanced.
+                LOG.warn("poll of {} failed unexpectedly: {}", state.uri, e.getMessage());
+                synchronized (lock) {
+                    state.consecutiveFailures++;
+                    state.lastError = e.getMessage();
+                    state.nextDue = clock.instant().plus(backoff(state.consecutiveFailures));
+                }
+            } finally {
+                synchronized (lock) {
+                    state.inFlight = false;
                 }
             }
         }
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
-        for (State state : due) {
-            futures.add(CompletableFuture.runAsync(() -> {
-                try {
-                    if (state.collection) {
-                        pollCollection(state);
-                    } else {
-                        pollSingle(state, true);
-                    }
-                } catch (RuntimeException e) {
-                    LOG.warn("poll of {} failed unexpectedly: {}", state.uri, e.getMessage());
-                } finally {
-                    synchronized (lock) {
-                        state.inFlight = false;
-                    }
-                }
-            }, executor));
-        }
-        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+    }
+
+    private static Instant dueAt(State state) {
+        return state.nextDue == null ? Instant.MIN : state.nextDue;
     }
 
     // ---- polling ------------------------------------------------------------
@@ -573,6 +656,7 @@ public final class PollEngine implements AutoCloseable {
             if (schedule) {
                 state.nextDue = nextCadence(state);
             }
+            state.lastStatus = PollStatus.GOOD;
             update = new ResourceUpdate(state.uri, body, acquiredAt, PollStatus.GOOD,
                     0, null, clock.instant());
             listeners = listenersOf(state);
@@ -600,6 +684,7 @@ public final class PollEngine implements AutoCloseable {
             } else {
                 status = PollStatus.AGING;
             }
+            state.lastStatus = status;
             update = new ResourceUpdate(state.uri, state.lastBody, state.lastSuccess, status,
                     state.consecutiveFailures, state.lastError, now);
             listeners = listenersOf(state);

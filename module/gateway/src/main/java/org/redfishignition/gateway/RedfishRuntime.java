@@ -9,8 +9,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * The module-wide shared threads (docs/DESIGN.md section 6): one scheduler
  * and one bounded I/O pool for every device, never a thread per device and
- * never a thread per tag. Per-device concurrency is capped inside core's
- * client (1-4, default 2), so this pool bounds the fleet's total HTTP
+ * never a thread per tag. Per-device concurrency is capped at submission
+ * in core's poll engine (1-4, default 2 workers a device), so this pool
+ * bounds the fleet's total HTTP
  * parallelism; a gateway with two hundred CDUs queues politely here rather
  * than spawning two hundred threads to hammer two hundred controllers.
  *

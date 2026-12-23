@@ -48,20 +48,29 @@ tags are durable subscriptions by design. The right fix is a platform
 session-reaping answer, or a live test proving what internal items' sessions
 look like — then a watchdog can be scoped to external sessions only.
 
-## 3. One slow device can occupy the shared I/O pool
+## 3. Fleet scale beyond the soaked shape
 
-Poll ticks submit every due resource; the per-device concurrency cap is a
-semaphore inside the client, so excess poll threads *block* in the shared
-16-thread I/O pool rather than not existing. A device with many due resources
-and a slow controller can hold most of the pool waiting on its own semaphore
-while other devices queue, and the semaphore wait has no timeout, so a queued
-poll's tags stay at their last value (original timestamp, but Good) until it
-finally runs and succeeds or fails. Measured cadence was correct at simulator
-scale (12 resources); this is a fleet-scale shape. The fix is submission-side
-limiting in the poll engine (submit at most the device cap, leave the rest
-due for the next tick), which changes tick semantics and wants its own tests
-and a multi-device soak. The 1 s diagnostics ticker per device on a 2-thread
-scheduler is the same conversation.
+One slow device occupying the shared I/O pool was measured and fixed
+(Dec 2026 multi-device soak, harness in core test sources): 20 simulated
+CDUs, whole curated tree each (114 tags, 12 resources, 10 subscriptions,
+telemetry at 1 s), 20 ms fast controllers, the gateway's 16-thread pool.
+Before the fix a single 2 s controller saturated the pool (mean queue 80)
+and halved the worst fast neighbour's cadence, and a hanging controller
+wore Good quality for 31 s past a 3 s grace. Submission is now limited
+to the device cap in the poll engine (workers drain due resources
+oldest-first; the client semaphore is only the backstop for writes and
+on-demand reads) and quality goes stale on the tick. Re-run: every fast
+device held full cadence in every arm (500 ms, 2 s, hanging plus
+flapping), pool queue at most 5, hanging device stale within a tick of
+grace, clean recovery, no retry storm.
+
+What that does not prove: a fleet whose honest HTTP demand exceeds the
+16-thread pool (roughly, hundreds of CDUs at 1 s) still queues — fairly
+now, two workers per device, but the pool size is a guess no hardware
+fleet has sized yet. The 1 s diagnostics ticker per device on the
+2-thread scheduler was not in the core-engine soak and is unmeasured at
+fleet scale. Neither is a gateway run: the soak wires core in the
+gateway runtime's shape, it is not Ignition with 20 devices.
 
 ## 4. Collection members fail without per-member backoff
 
@@ -78,8 +87,10 @@ endpoint deserves the same backoff as a sick connector.
   Good with a fresh acquisition time. ETags are honoured because DSP0266
   says so; a device that lies about modification is indistinguishable from
   a stable reading.
-- Aging/stale transitions are delivered when a poll *returns*. A poll stuck
-  in a queue (issue 3) does not degrade quality on schedule.
+- Aging is still delivered when a poll returns; the stale transition is
+  now delivered on the tick, on schedule (issue 3), but a value inside
+  grace whose poll is waiting keeps Good with no aging marker until the
+  poll lands.
 - Device `Status` stays "Connected" and `LastError` can stay empty while
   every poll is failing; `ResourcesInBackoff` and the diagnostics page tell
   the truth, the one-liner does not. Mid-poll TLS pin rotation lands here:
