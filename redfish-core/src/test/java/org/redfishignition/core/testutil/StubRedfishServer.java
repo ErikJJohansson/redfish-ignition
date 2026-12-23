@@ -65,6 +65,7 @@ public final class StubRedfishServer implements AutoCloseable {
     private volatile boolean sessionsEnabled = true;
     private volatile boolean requireAuth = true;
     private volatile ExpandMode expandMode = ExpandMode.IGNORE;
+    private final Set<String> expandOmits = ConcurrentHashMap.newKeySet();
     private volatile String sessionsPath = "/redfish/v1/SessionService/Sessions";
     private volatile String lastAuthHeaderName;
 
@@ -94,6 +95,9 @@ public final class StubRedfishServer implements AutoCloseable {
     public void sessionsEnabled(boolean enabled) { this.sessionsEnabled = enabled; }
     public void requireAuth(boolean required) { this.requireAuth = required; }
     public void expandMode(ExpandMode mode) { this.expandMode = mode; }
+
+    /** Members a partial $expand leaves bare, however honoured it claims to be. */
+    public void expandOmits(String... paths) { expandOmits.addAll(List.of(paths)); }
     public void sessionsPath(String path) { this.sessionsPath = path; }
     public Map<String, JsonNode> tree() { return tree; }
     public void put(String path, JsonNode body) { tree.put(path, body); }
@@ -286,7 +290,8 @@ public final class StubRedfishServer implements AutoCloseable {
             ArrayNode inlined = mapper.createArrayNode();
             for (JsonNode member : members) {
                 JsonNode id = member.get("@odata.id");
-                JsonNode full = id == null ? null : tree.get(id.asText());
+                JsonNode full = id == null || expandOmits.contains(id.asText())
+                        ? null : tree.get(id.asText());
                 inlined.add(full == null ? member : full.deepCopy());
             }
             ((ObjectNode) copy).set("Members", inlined);

@@ -304,3 +304,45 @@ yet been live-gated in a gateway; that is its own gate. (Gate run
 Dec 22, 2026, simulator, Ignition 8.3.10: all steps passed — 913 tags
 at 8.00 requests a second whole-tree, ATS transfer, writes refused
 with nothing sent. Hardware still zero.)
+
+## D-25 — Members are work units; overload is arithmetic, stated
+
+The expand-ignored ceiling (KNOWN-ISSUES issue 3) was an engine shape,
+not a pool size: a collection claimed as one unit, its members read
+serially by one worker, the phase grid charging the overrun again, and
+oldest-phase claiming handing the head of the map full cadence under
+overload. Measured first (one 913-tag PDU, 1 s, 50 ms: outlets a third
+of asked, cap 4 no better than cap 2), then fixed in the poll engine
+shared by both device types, because a stack that never advertises
+`$expand` is the likely first real PDU and embedded controllers are
+small enough that the fix had to stay polite.
+
+A collection is one work unit only while expansion actually inlines it.
+Absent, disabled or broken expansion, a member missing from a verified
+expansion (stickily), or a sick collection endpoint (members
+individually for one backoff) all make members work units of their own:
+own cadence, own backoff, own quality, claimed stalest first across the
+configured cap (1–4), never above it. Workers are time-sliced and
+rejoin the shared pool queue at the tail, because an overloaded device
+always has work due and a drain-until-idle worker would hold a thread
+forever; the first slice shape waited for the next tick to respawn and
+measured about 40% idle in every cycle, which is why the tests tick at
+the gateway's 250 ms. Phase cadence itself stands (D-20): no catch-up
+bursts, no back-to-back re-polling of a controller that just showed it
+cannot keep up — fairness came from claim order, not from hammering.
+Rejected: a bigger pool by reflex (the single-device case was already
+pool-idle), raising the cap ceiling (the controller's call, and 15–60 s
+vendor polling guidance says the ask is usually wrong, not the cap),
+completion-based cadence (drifts, and charges queueing delay twice),
+and dropping slow tags silently (the operator subscribed them).
+
+When physics says no, the driver says so: fetch units (expanded
+collection once, per-resource member once), asked vs capacity GET/s at
+recent p95, demand factor, sustainable period, the arithmetic in words,
+shared-pool pressure beside it, AGING at one and a half periods and
+STALE past grace on the tick. `OverloadFactor` changed meaning to that
+demand factor; p95 over scan floor read 0.2 on a device needing five
+seconds a sweep, and a diagnostic that flatters is worse than none.
+Proof at its real weight: simulator soaks and suite only, hardware
+zero, expand-ignored not yet run in a gateway (KNOWN-ISSUES issue 3
+carries the table and the residual ceiling).

@@ -1215,9 +1215,19 @@ public final class RedfishDevice extends ManagedAddressSpaceWithLifecycle implem
         values.put("CoalescingRatio", resources == 0 ? 0.0 : (double) tags / resources);
         values.put("ResourcesInBackoff", engine == null ? 0L
                 : engine.diagnostics().stream().filter(d -> d.consecutiveFailures() > 0).count());
-        double floorMs = settings == null ? 0 : settings.scanFloor().toMillis();
-        values.put("OverloadFactor", metrics == null || metrics.p95LatencyMs() < 0 || floorMs == 0
-                ? 0.0 : metrics.p95LatencyMs() / floorMs);
+        // Demand, not latency over floor: 50 resources at 200 ms inside a
+        // 1 s floor read 0.2 the old way while needing five seconds a sweep.
+        var load = engine == null ? null : engine.load();
+        values.put("OverloadFactor", load == null ? 0.0 : load.demandFactor());
+        values.put("FetchUnits", load == null ? 0L : (long) load.fetchUnits());
+        values.put("AskedRequestsPerSecond", load == null ? 0.0 : load.askedRequestsPerSecond());
+        values.put("CapacityRequestsPerSecond",
+                load == null ? 0.0 : load.capacityRequestsPerSecond());
+        values.put("SustainableFastestPeriodMs",
+                load == null ? -1L : load.sustainableFastestPeriodMs());
+        values.put("PollOverload", load == null ? "" : load.overload());
+        values.put("SharedPoolActive", (long) runtime.ioActive());
+        values.put("SharedPoolQueued", (long) runtime.ioQueued());
         values.put("ScanFloorMs", settings == null ? 0L : settings.scanFloor().toMillis());
         values.put("WritesEnabled", kind == RedfishDeviceKind.COOLING
                 && settings != null && settings.writesEnabled());

@@ -55,6 +55,17 @@ public final class RedfishRuntime implements AutoCloseable {
         return io;
     }
 
+    /** Fleet pressure on the shared pool: a device can fit its own cap and still queue here. */
+    public int ioActive() {
+        return io instanceof java.util.concurrent.ThreadPoolExecutor pool
+                ? pool.getActiveCount() : -1;
+    }
+
+    public int ioQueued() {
+        return io instanceof java.util.concurrent.ThreadPoolExecutor pool
+                ? pool.getQueue().size() : -1;
+    }
+
     @Override
     public void close() {
         scheduler.shutdownNow();

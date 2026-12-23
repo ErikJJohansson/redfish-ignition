@@ -316,6 +316,13 @@ DSP0266 makes query parameters optional and advertises them in
    sticky per session and visible in diagnostics.
 4. Never requires `$expand` for correctness. Per-resource GETs are the
    reference path; expansion is an optimization with an off switch.
+5. A collection is one work unit only while expansion inlines it
+   (D-25). Otherwise its members are work units across the device cap,
+   claimed stalest first with their own backoff, workers time-sliced on
+   the shared pool — and when asked GET/s times measured latency does
+   not fit the cap, diagnostics name the demand factor and the
+   sustainable period while quality degrades on schedule. The cap is
+   never exceeded to chase a rate.
 
 ## 7. Auth, TLS, and quality
 

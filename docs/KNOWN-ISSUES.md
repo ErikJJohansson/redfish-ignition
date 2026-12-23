@@ -85,32 +85,60 @@ every fast device at full cadence beside a 500 ms, a 2 s and a hanging
 neighbour (worst fast 7.00–7.03 GET/s in every fault arm, pool queue at
 most 2, about 0.3 CPU cores for driver plus simulators). The hanging
 device went stale within a tick of grace and cost 14 completed requests
-in 90 s; recovery was clean. With `$expand` advertised and silently
-ignored, the same fleet is the ceiling, measured: per-resource GETs
-saturate the 16-thread pool (queue mean about 13), degradation is fair
-(29.0–31.9 GET/s per device, no starved victim), and the large
-collection pays most — outlets at about half their asked rate while
-small collections hold cadence, because a collection's members are read
-serially by one worker and a poll that overruns its period skips to the
-next phase slot rather than bursting. That cliff exists for one device
-too (a single expand-ignored PDU, pool idle, outlets at exactly half
-rate), so it is an engine shape, not only fleet size: collection members
-shared across the device's workers, or a cadence rule for overruns, is
-the fix to design deliberately — not a bigger pool by reflex, and not
-back-to-back polling of a controller that just showed it cannot keep up.
-Until then: expand-ignored stacks at 1 s whole-tree are a known
-half-rate shape, the GET counts and ages say so, and a slower tag group
-is the operator's honest lever. Minutes per arm, localhost, chosen
-latency, hardware zero.
+in 90 s; recovery was clean.
 
-## 4. Collection members fail without per-member backoff
+The `$expand`-ignored ceiling that soak filed is fixed (D-25), measured
+before and after on one whole-tree PDU (913 tags, 51 fetch units, 1 s
+asked, 30 s windows, counts and peak concurrency at the simulator).
+Before, a collection's members were read serially by one worker and the
+phase grid charged the overrun again: at 50 ms outlets got 10 GETs in
+30 s (a third of asked) beside an idle second worker, cap 4 no better
+than cap 2; at 200 ms, 3–4. Members are work units now, shared across
+the device cap, claimed stalest first, workers time-sliced so an
+overloaded device cannot hold a shared thread forever. After: 5 ms
+unchanged and full (30–31, the serial shape already fit); 50 ms cap 2
+every resource 20–21 (about 1.45 s — the physics of 51 units at that
+latency inside cap 2, small collections no longer privileged over
+outlets); 50 ms cap 4 full cadence (30–31); 200 ms cap 2, 5–6
+(about 5.3 s) with AGING then STALE quality between sweeps; 200 ms
+cap 4, 11–12. Peak concurrency never exceeded the configured cap in
+any arm, and the demand diagnostic predicted the floor it then
+measured (5,333 ms sustainable at 200 ms cap 2 against about 5.3 s
+served): `OverloadFactor` is asked GET/s times p95 latency over cap
+now — the old p95-over-floor read 0.2 on a device needing five seconds
+a sweep — with `FetchUnits`, asked vs capacity GET/s, the sustainable
+period and the arithmetic in words beside it. Expand-verified counts
+are byte-for-byte the old shape (144 requests in 20.2 s, one GET a
+collection). Fleet: 20 expand-ignored PDUs at 20 ms still saturate the
+16-thread pool — that is fleet arithmetic, about 1,000 GET/s asked
+against about 640 served — but fairly and tightly now (30.8–31.9 GET/s
+a device, outlets 18–19, where outlets were 14–15 and small
+collections near full), and `SharedPoolQueued` names the pool as the
+ceiling when a device's own factor is below 1. Eight PDUs with one
+hanging: the other seven held full 1 s cadence (49.9–50.2 GET/s), the
+hanging one stale with zero completed requests in the window, no storm.
+Cooling 20 CDUs unchanged. The residual ceiling is real and stated:
+a 200 ms controller with 51 fetch units cannot do 1 s whole-tree at
+any cap this driver allows, and 15–60 s tag groups are what vendor
+guidance asks for anyway; the driver says the number instead of
+silently half-rating. Pool size (16) is still a guess no hardware fleet
+has sized, demand uses recent p95 (discovery and timeouts ride the same
+ring, so a hanging device's factor is an alarm, not a plan), and a
+member missing from a partial expansion polls individually stickily —
+a firmware fix needs a device restart, like a BROKEN verdict. Minutes
+per arm, localhost, chosen latency, hardware zero; the expand-ignored
+shape has not run in a gateway yet.
 
-A single resource backs off exponentially. A member of a collection does
-not: if any member succeeded, the collection keeps cadence and the failing
-member is retried every period. A 404 member triggers rate-limited
-re-discovery; a 500 member is asked again every scan period, forever.
-Politeness, not correctness — quality is honest throughout — but a sick pump
-endpoint deserves the same backoff as a sick connector.
+## 4. Collection members in a verified expansion share its fate
+
+Fixed for every per-resource shape in D-25: a member polled individually
+(expansion absent, broken, missing, or the collection endpoint sick) has
+its own exponential backoff, and the expanded GET itself retries on
+backoff while members read individually. What remains is the inlined
+case: a member that arrives inside a verified expansion has no poll of
+its own to back off, so a stack serving one rotten outlet inside a
+healthy expansion is believed at collection cadence. Quality extraction
+still judges the payload; there is no per-member transport to throttle.
 
 ## 5. Quality honesty edges
 
@@ -118,10 +146,11 @@ endpoint deserves the same backoff as a sick connector.
   Good with a fresh acquisition time. ETags are honoured because DSP0266
   says so; a device that lies about modification is indistinguishable from
   a stable reading.
-- Aging is still delivered when a poll returns; the stale transition is
-  now delivered on the tick, on schedule (issue 3), but a value inside
-  grace whose poll is waiting keeps Good with no aging marker until the
-  poll lands.
+- Aging and stale transitions are delivered on the tick, on schedule
+  (D-25): AGING at one and a half periods, STALE past grace. OPC UA has
+  no aging status code, so on the wire AGING is Good with its original
+  acquisition timestamp; the marker is core quality and the overload
+  diagnostics, not a platform code.
 - Device `Status` stays "Connected" and `LastError` can stay empty while
   every poll is failing; `ResourcesInBackoff` and the diagnostics page tell
   the truth, the one-liner does not. Mid-poll TLS pin rotation lands here:
@@ -264,12 +293,13 @@ Filed, because each needs a design call or hardware:
   the target); validating it against discovery would go bad exactly when
   a source is replaced, which is when the tag matters.
 - **Partial `$expand` is sticky-verified.** One inlined member verifies
-  expansion; the rest are read individually every period, so a stack that
-  inlines one outlet of 48 costs the expanded GET plus 47, forever, with
-  the count saying so. A threshold for "not really expanding" is a guess
-  until hardware shows a partial shape. Duplicate declared `@odata.id`s
-  inside an expansion key on the declaration, as they must; the member
-  that loses is read individually.
+  expansion; the missed members are individual work units across the cap
+  (D-25, no longer serial), stickily, so a stack that inlines one outlet
+  of 48 costs the expanded GET plus 47, forever, with the count and the
+  fetch units saying so. A threshold for "not really expanding" is a
+  guess until hardware shows a partial shape. Duplicate declared
+  `@odata.id`s inside an expansion key on the declaration, as they must;
+  the member that loses is read individually.
 - **Expanded bytes are capped, not small.** Responses refuse past the
   size cap (16 MB by default), but a fully subscribed environmental set
   expands a Sensors collection carrying every electrical twin, every scan

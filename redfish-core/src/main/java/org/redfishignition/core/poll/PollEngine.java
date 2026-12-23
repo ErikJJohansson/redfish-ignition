@@ -14,9 +14,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,6 +53,21 @@ import java.util.concurrent.TimeUnit;
  * excerpt-bearing, and excerpt filtering risks dropping {@code Status}
  * from the same payload. It stays recorded in {@link ProtocolFeatures}
  * for a future use case that proves it helps.
+ *
+ * <p>A collection is one work unit only while {@code $expand} actually
+ * inlines it. When expansion is absent, disabled, proven broken, or a
+ * member was missing from a verified expansion, the members are work
+ * units of their own, claimed by the device's cap of workers like any
+ * other resource — the first shape read a collection's members serially
+ * in one worker, so an expand-ignored PDU's outlets ran at half rate
+ * beside an idle pool and an idle second worker (multi-device soak,
+ * Dec 2026). Members keep their own cadence, backoff and quality in
+ * that shape; the cap is still the politeness bound, and
+ * {@link #load()} says in numbers when the asked-for rate cannot fit
+ * inside it at the latency the controller is actually answering with.
+ * Workers claim the stalest due resource first (oldest last success),
+ * not the oldest phase slot: under overload the phase grid otherwise
+ * hands the head of the map full cadence and the tail half.
  *
  * <p>Time is injectable: pass a {@link Clock} and drive {@link #tick()}
  * directly for deterministic tests, or {@link #start} for the real thing.
@@ -88,6 +105,29 @@ public final class PollEngine implements AutoCloseable {
                                       int subscriberCount, boolean collection, String coveredBy) {
     }
 
+    /**
+     * What the current plan asks of the controller, against what the
+     * controller has been answering. A fetch unit is one GET: an
+     * expanded collection counts once, a per-resource member counts
+     * once, so an expand-ignored stack's real demand is visible rather
+     * than averaged away. Latency is the recent p95 from the client
+     * (discovery and writes ride the same ring), so this is an estimate
+     * stated as one — but {@code demandFactor} above 1 is arithmetic,
+     * not opinion: asked GETs a second times seconds a GET, divided by
+     * the concurrency cap, does not fit. No scheduling fixes that;
+     * a slower tag group, fewer subscribed resources, or a higher cap
+     * (1-4, the controller's call) does. -1 / 0 mean no samples yet.
+     */
+    public record PollLoad(int fetchUnits, double askedRequestsPerSecond,
+                           int concurrencyCap, double p95LatencyMs,
+                           double capacityRequestsPerSecond, double demandFactor,
+                           long fastestPeriodMs, long sustainableFastestPeriodMs,
+                           String overload) {
+        public boolean overloaded() {
+            return demandFactor > 1.0;
+        }
+    }
+
     private static final class Sub {
         final ResourceListener listener; // null for a collection's own entry
         final Duration period;
@@ -114,6 +154,10 @@ public final class PollEngine implements AutoCloseable {
         Instant nextDue;
         boolean inFlight;
         String coveredBy;
+        /** Member a verified expansion did not inline: polled individually, stickily. */
+        boolean expandMissed;
+        /** Collection whose expanded GET failed transiently: members individually until then. */
+        Instant perResourceUntil;
         PollStatus lastStatus; // last status delivered to listeners
 
         State(String uri, boolean collection) {
@@ -131,6 +175,10 @@ public final class PollEngine implements AutoCloseable {
 
     /** Poll workers submitted and not yet finished. Caller holds the lock. */
     private int activeWorkers;
+
+    /** Worker futures by tick generation, so a tick waits for its own slices, not the scheduler's next ones. Caller holds the lock. */
+    private final Map<CompletableFuture<Void>, Long> workerFutures = new HashMap<>();
+    private long tickGeneration;
 
     private volatile ProtocolFeatures features;
     private volatile ExpandState expandState;
@@ -375,71 +423,204 @@ public final class PollEngine implements AutoCloseable {
 
     /**
      * Poll everything due now. Returns a future completing when the
-     * workers this tick started finish; resources already in flight are
-     * skipped, so a slow controller never queues up behind itself.
+     * workers running for this tick finish their time slice — including
+     * workers released mid-tick when a collection stops being one work
+     * unit (expansion proven broken, a member missing from it). Work
+     * still due after a slice is the next tick's, so the future is
+     * finite even on a device that is overloaded forever; resources
+     * already in flight are skipped, so a slow controller never queues
+     * up behind itself.
      *
      * <p>At most the device concurrency cap of workers is ever submitted,
      * however much is due — a device holds shared-pool threads only for
      * requests it is actually making. Each worker drains due resources
-     * oldest-due first, so a device that cannot hold its asked-for rate
-     * still serves every resource in turn rather than starving the tail
-     * of its own map.
+     * stalest first (oldest last success, never-polled before that, phase
+     * slot only as the tiebreak), so a device that cannot hold its
+     * asked-for rate degrades every resource alike instead of handing
+     * the head of its map full cadence and the tail half of it.
      *
-     * <p>The tick also degrades quality on schedule: a resource past its
-     * grace whose poll is still waiting (queue, backoff, a hanging
-     * controller ahead of it) is delivered STALE here, once, instead of
-     * wearing Good with an old timestamp until a poll finally returns.
-     * Transitions only, so the shared scheduler never carries poll load.
+     * <p>The tick also degrades quality on schedule: a resource whose
+     * poll is still waiting (queue, backoff, a hanging controller ahead
+     * of it) is delivered AGING at one and a half periods and STALE past
+     * grace, once each, instead of wearing unmarked Good with an old
+     * timestamp until a poll finally returns. Transitions only, so the
+     * shared scheduler never carries poll load.
      */
     public CompletableFuture<Void> tick() {
         Instant now = clock.instant();
-        List<Dispatch> stale = new ArrayList<>();
-        int workers;
+        List<Dispatch> degraded = new ArrayList<>();
         synchronized (lock) {
             for (State state : states.values()) {
                 if (state.collection || state.subs.isEmpty() || state.lastSuccess == null
                         || state.period == null
                         || (state.lastStatus != PollStatus.GOOD
-                                && state.lastStatus != PollStatus.AGING)
-                        || !now.isAfter(state.lastSuccess.plus(grace(state)))) {
+                                && state.lastStatus != PollStatus.AGING)) {
                     continue;
                 }
-                state.lastStatus = PollStatus.STALE;
-                stale.add(new Dispatch(listenersOf(state), new ResourceUpdate(
-                        state.uri, state.lastBody, state.lastSuccess, PollStatus.STALE,
+                PollStatus status;
+                String reason;
+                if (now.isAfter(state.lastSuccess.plus(grace(state)))) {
+                    status = PollStatus.STALE;
+                    reason = "poll overdue past grace";
+                } else if (state.lastStatus == PollStatus.GOOD
+                        && now.isAfter(state.lastSuccess.plus(agingAfter(state)))) {
+                    status = PollStatus.AGING;
+                    reason = "poll overdue: asked every " + state.period.toMillis()
+                            + " ms, last success "
+                            + Duration.between(state.lastSuccess, now).toMillis()
+                            + " ms ago (see poll load diagnostics)";
+                } else {
+                    continue;
+                }
+                state.lastStatus = status;
+                degraded.add(new Dispatch(listenersOf(state), new ResourceUpdate(
+                        state.uri, state.lastBody, state.lastSuccess, status,
                         state.consecutiveFailures,
-                        state.lastError != null ? state.lastError : "poll overdue past grace",
+                        state.lastError != null ? state.lastError : reason,
                         now)));
             }
+        }
+        degraded.forEach(d -> dispatch(d.listeners(), d.update()));
+        long generation;
+        synchronized (lock) {
+            generation = ++tickGeneration;
+        }
+        spawnWorkers(generation);
+        return quiescent(generation);
+    }
+
+    /**
+     * Submit workers up to the device cap while work is due. Called by
+     * the tick and again after a collection poll, because that poll can
+     * release work the tick could not see: the expanded GET that proves
+     * {@code $expand} broken turns one due collection into dozens of due
+     * members, and they should meet the whole cap now, not one worker
+     * until the next tick. A worker that yields its slice respawns
+     * under the background generation (-1): it rejoins the pool queue
+     * at the tail immediately — waiting for the next tick measured
+     * about 40% idle in every cycle, the slice expiring just after a
+     * tick — while no tick future ever chases it.
+     */
+    private void spawnWorkers(long generation) {
+        int workers;
+        synchronized (lock) {
+            Instant now = clock.instant();
             long due = states.values().stream().filter(state -> isDue(state, now)).count();
             int slots = client.config().maxConcurrentRequests() - activeWorkers;
             workers = (int) Math.max(0, Math.min(slots, due));
             activeWorkers += workers;
         }
-        stale.forEach(d -> dispatch(d.listeners(), d.update()));
-        List<CompletableFuture<Void>> futures = new ArrayList<>();
         for (int i = 0; i < workers; i++) {
-            futures.add(CompletableFuture.runAsync(this::drainDue, executor));
+            CompletableFuture<Void> future;
+            try {
+                future = CompletableFuture.runAsync(() -> drainDue(generation), executor);
+            } catch (RuntimeException e) {
+                // Pool refused (shutdown): give the slot back, or the cap
+                // accounting leaks a worker that never ran.
+                synchronized (lock) {
+                    activeWorkers--;
+                }
+                LOG.warn("poll worker refused for {}: {}", client.config().deviceKey(),
+                        e.getMessage());
+                continue;
+            }
+            synchronized (lock) {
+                if (!future.isDone()) {
+                    workerFutures.put(future, generation);
+                }
+            }
+            future.whenComplete((v, e) -> {
+                synchronized (lock) {
+                    workerFutures.remove(future);
+                }
+            });
         }
-        return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+    }
+
+    /**
+     * Completes when this tick's workers — including any a collection
+     * poll released under the same generation — finish their slices.
+     * Later ticks' workers are not chased, or a scheduler ticking an
+     * overloaded device would make every tick future immortal.
+     */
+    private CompletableFuture<Void> quiescent(long generation) {
+        List<CompletableFuture<Void>> current;
+        synchronized (lock) {
+            // Done futures may not have run their removal callback yet;
+            // counting them again would recurse on a completed future.
+            workerFutures.keySet().removeIf(CompletableFuture::isDone);
+            current = workerFutures.entrySet().stream()
+                    .filter(e -> e.getValue() == generation)
+                    .map(Map.Entry::getKey).toList();
+        }
+        if (current.isEmpty()) {
+            return CompletableFuture.completedFuture(null);
+        }
+        return CompletableFuture.allOf(current.toArray(new CompletableFuture[0]))
+                .thenCompose(v -> quiescent(generation));
     }
 
     private record Dispatch(List<ResourceListener> listeners, ResourceUpdate update) {
     }
 
-    /** Caller holds the lock. */
-    private boolean isDue(State state, Instant now) {
-        return state.coveredBy == null && !state.subs.isEmpty() && !state.inFlight
-                && (state.nextDue == null || !state.nextDue.isAfter(now));
+    /** Expansion can inline collections right now: advertised, enabled, not proven broken. */
+    private boolean expandUsable() {
+        return config.useExpand() && features.collectionExpandQuery() != null
+                && expandState != ExpandState.BROKEN;
     }
 
     /**
-     * One poll worker: claim the oldest due resource, poll it, repeat
-     * until nothing is due. Exiting and giving the slot back happen under
+     * Caller holds the lock. A member is its own work unit unless a
+     * usable expansion is actually covering it: no collection, expansion
+     * absent/disabled/broken, the member missing from a verified
+     * expansion, or the collection's expanded GET in transient failure.
+     */
+    private boolean individuallyPolled(State state, Instant now) {
+        if (state.coveredBy == null || state.expandMissed) {
+            return true;
+        }
+        State collection = states.get(state.coveredBy);
+        return collection == null || !expandUsable()
+                || (collection.perResourceUntil != null
+                        && now.isBefore(collection.perResourceUntil));
+    }
+
+    /** Caller holds the lock. */
+    private boolean isDue(State state, Instant now) {
+        if (state.subs.isEmpty() || state.inFlight || state.period == null
+                || (state.nextDue != null && state.nextDue.isAfter(now))) {
+            return false;
+        }
+        if (state.collection) {
+            return expandUsable() && (state.perResourceUntil == null
+                    || !now.isBefore(state.perResourceUntil))
+                    && state.memberUris.stream().anyMatch(uri -> {
+                        State member = states.get(uri);
+                        return member != null && !member.expandMissed;
+                    });
+        }
+        return individuallyPolled(state, now);
+    }
+
+    /** Caller holds the lock. Stalest first; never-polled is stalest of all. */
+    private static boolean staler(State a, State b) {
+        Instant aLast = a.lastSuccess == null ? Instant.MIN : a.lastSuccess;
+        Instant bLast = b.lastSuccess == null ? Instant.MIN : b.lastSuccess;
+        if (!aLast.equals(bLast)) {
+            return aLast.isBefore(bLast);
+        }
+        return dueAt(a).isBefore(dueAt(b));
+    }
+
+    /**
+     * One poll worker: claim the stalest due resource, poll it, repeat
+     * until nothing is due or its time slice (see {@link #workerSlice}) is
+     * spent, whichever comes first. Exiting and giving the slot back happen under
      * the same lock as the claim, so a tick can never see a full cap of
      * workers that have all just left.
      */
-    private void drainDue() {
+    private void drainDue(long generation) {
+        Instant sliceStarted = clock.instant();
         while (true) {
             State state;
             synchronized (lock) {
@@ -449,7 +630,7 @@ public final class PollEngine implements AutoCloseable {
                     if (!isDue(candidate, now)) {
                         continue;
                     }
-                    if (state == null || dueAt(candidate).isBefore(dueAt(state))) {
+                    if (state == null || staler(candidate, state)) {
                         state = candidate;
                     }
                 }
@@ -479,7 +660,28 @@ public final class PollEngine implements AutoCloseable {
                     state.inFlight = false;
                 }
             }
+            if (state.collection) {
+                spawnWorkers(generation); // a mode change may have released members
+            }
+            if (!clock.instant().isBefore(sliceStarted.plus(workerSlice()))) {
+                // Time slice spent. An overloaded device always has work
+                // due, so a worker that drained until idle would hold a
+                // shared-pool thread forever and starve every device
+                // queued behind it. Yield the thread and rejoin the
+                // pool queue at the tail, in the background.
+                synchronized (lock) {
+                    activeWorkers--;
+                }
+                spawnWorkers(-1);
+                return;
+            }
         }
+    }
+
+    /** One worker's turn on a shared thread: a tick interval, at least a quarter second. */
+    private Duration workerSlice() {
+        Duration tick = config.tickInterval();
+        return tick.compareTo(Duration.ofMillis(250)) > 0 ? tick : Duration.ofMillis(250);
     }
 
     private static Instant dueAt(State state) {
@@ -515,70 +717,111 @@ public final class PollEngine implements AutoCloseable {
         }
     }
 
+    /**
+     * One expanded GET, and only that. Every other shape — expansion
+     * ignored or refused, the collection endpoint sick while members
+     * may be healthy, a member missing from a verified expansion —
+     * releases the members as work units for the device's cap of
+     * workers (see {@link #individuallyPolled}); no worker ever reads a
+     * collection's members serially again.
+     */
     private void pollCollection(State collection) {
         String query = features.collectionExpandQuery();
-        if (config.useExpand() && query != null && expandState != ExpandState.BROKEN) {
-            try {
-                JsonNode body = client.get(collection.uri + "?" + query);
-                Map<String, JsonNode> inlined = inlinedMembers(body);
-                List<String> wanted;
-                synchronized (lock) {
-                    wanted = new ArrayList<>(collection.memberUris);
-                }
-                boolean anyInlined = wanted.stream().anyMatch(inlined::containsKey);
-                if (anyInlined) {
-                    if (expandState != ExpandState.VERIFIED) {
-                        expandState = ExpandState.VERIFIED;
-                        LOG.info("$expand verified for {}", client.config().deviceKey());
-                    }
-                    boolean allOk = true;
-                    for (String member : wanted) {
-                        State state = lookup(member);
-                        if (state == null) {
-                            continue;
-                        }
-                        JsonNode memberBody = inlined.get(member);
-                        if (memberBody != null) {
-                            applySuccess(state, memberBody, null, clock.instant(), false);
-                        } else {
-                            // Published members the expansion did not carry
-                            // still get read, individually.
-                            allOk &= pollSingle(state, false);
-                        }
-                    }
-                    finishCollection(collection, allOk);
-                    return;
-                }
-                expandState = ExpandState.BROKEN;
-                LOG.warn("$expand advertised by {} but silently ignored (members still bare); "
-                        + "per-resource GETs for the rest of the session", client.config().deviceKey());
-            } catch (RedfishHttpException e) {
-                if (e.status() == 501 || e.status() == 507) {
-                    expandState = ExpandState.BROKEN;
-                    LOG.warn("$expand refused with {} by {}; per-resource GETs for the rest of the session",
-                            e.status(), client.config().deviceKey());
-                } else {
-                    LOG.info("expanded GET of {} failed ({}); trying members", collection.uri, e.getMessage());
-                }
-            } catch (RedfishException e) {
-                // Transport/auth/TLS: the device itself is the problem.
-                // Do not follow a timeout with N more timeouts.
-                failCollection(collection, e);
-                return;
-            }
+        if (!expandUsable() || query == null) {
+            return; // members are the work units; this state is not due
         }
-        boolean anyOk = false;
         List<String> wanted;
         synchronized (lock) {
-            wanted = new ArrayList<>(collection.memberUris);
+            wanted = collection.memberUris.stream()
+                    .filter(uri -> {
+                        State state = states.get(uri);
+                        return state != null && !state.expandMissed;
+                    })
+                    .toList();
         }
+        if (wanted.isEmpty()) {
+            finishCollection(collection, true);
+            return;
+        }
+        JsonNode body;
+        try {
+            body = client.get(collection.uri + "?" + query);
+        } catch (RedfishHttpException e) {
+            if (e.status() == 501 || e.status() == 507) {
+                expandState = ExpandState.BROKEN;
+                LOG.warn("$expand refused with {} by {}; per-resource GETs for the rest of the session",
+                        e.status(), client.config().deviceKey());
+            } else {
+                // The collection endpoint is sick; the members may not be.
+                // Read them individually for one backoff, then try the
+                // expanded GET again — bounded, never a retry storm.
+                synchronized (lock) {
+                    collection.consecutiveFailures++;
+                    collection.lastError = e.getMessage();
+                    collection.perResourceUntil = clock.instant()
+                            .plus(backoff(collection.consecutiveFailures));
+                    collection.nextDue = collection.perResourceUntil;
+                }
+                LOG.info("expanded GET of {} failed ({}); members individually until {}",
+                        collection.uri, e.getMessage(), collection.perResourceUntil);
+            }
+            return;
+        } catch (RedfishException e) {
+            // Transport/auth/TLS: the device itself is the problem.
+            // Do not follow a timeout with N more timeouts.
+            failCollection(collection, e);
+            return;
+        }
+        Map<String, JsonNode> inlined = inlinedMembers(body);
+        if (wanted.stream().noneMatch(inlined::containsKey)) {
+            expandState = ExpandState.BROKEN;
+            LOG.warn("$expand advertised by {} but silently ignored (members still bare); "
+                    + "per-resource GETs for the rest of the session", client.config().deviceKey());
+            return; // members are due now, across the whole cap
+        }
+        if (expandState != ExpandState.VERIFIED) {
+            expandState = ExpandState.VERIFIED;
+            LOG.info("$expand verified for {}", client.config().deviceKey());
+        }
+        int missed = 0;
         for (String member : wanted) {
             State state = lookup(member);
-            if (state != null) {
-                anyOk |= pollSingle(state, false);
+            if (state == null) {
+                continue;
+            }
+            JsonNode memberBody = inlined.get(member);
+            boolean inFlight;
+            synchronized (lock) {
+                inFlight = state.inFlight;
+            }
+            if (inFlight) {
+                // An individual GET started before a transient suspension
+                // expired is still out; its answer is the one that lands,
+                // not two answers racing to overwrite each other.
+                continue;
+            }
+            if (memberBody != null) {
+                applySuccess(state, memberBody, null, clock.instant(), false);
+            } else {
+                // Partial expansion: this member is an individual work
+                // unit from here, stickily — a stack that inlines one
+                // outlet of 48 must not pin the other 47 to one worker,
+                // and re-asking the expansion for it every period only
+                // re-learns the same answer. A firmware fix needs a
+                // device restart, exactly like a BROKEN verdict.
+                synchronized (lock) {
+                    state.expandMissed = true;
+                    state.nextDue = clock.instant();
+                }
+                missed++;
             }
         }
-        finishCollection(collection, anyOk || wanted.isEmpty());
+        if (missed > 0) {
+            LOG.info("$expand on {} did not inline {} of {} members of {}; "
+                            + "those members poll individually",
+                    client.config().deviceKey(), missed, wanted.size(), collection.uri);
+        }
+        finishCollection(collection, true);
     }
 
     /**
@@ -615,6 +858,7 @@ public final class PollEngine implements AutoCloseable {
             if (ok) {
                 collection.consecutiveFailures = 0;
                 collection.lastError = null;
+                collection.perResourceUntil = null;
                 collection.lastSuccess = clock.instant();
                 collection.nextDue = nextCadence(collection);
             } else {
@@ -737,6 +981,12 @@ public final class PollEngine implements AutoCloseable {
         return next.plus(Duration.ofMillis(missed * periodMs));
     }
 
+    /** Overdue enough to mark, well before stale: half a period of slack for queue and tick. */
+    private Duration agingAfter(State state) {
+        long periodMs = state.period.toMillis();
+        return Duration.ofMillis(Math.min(grace(state).toMillis(), periodMs + periodMs / 2));
+    }
+
     private Duration grace(State state) {
         return Duration.ofMillis(Math.round(state.period.toMillis() * config.staleGraceMultiplier()));
     }
@@ -750,6 +1000,60 @@ public final class PollEngine implements AutoCloseable {
     }
 
     // ---- diagnostics ----------------------------------------------------------
+
+    /**
+     * The plan's demand against the controller's measured answers (see
+     * {@link PollLoad}). Computed on demand from live state, so the
+     * moment expansion proves broken the fetch units — and the verdict
+     * — change with it. Idle is zero units and no overload, whatever
+     * latency history says.
+     */
+    public PollLoad load() {
+        int cap = client.config().maxConcurrentRequests();
+        double p95 = client.metrics().snapshot().p95LatencyMs();
+        int units = 0;
+        double asked = 0.0;
+        long fastestMs = -1;
+        synchronized (lock) {
+            Instant now = clock.instant();
+            for (State state : states.values()) {
+                if (state.subs.isEmpty() || state.period == null) {
+                    continue;
+                }
+                boolean unit = state.collection
+                        ? expandUsable() && (state.perResourceUntil == null
+                                || !now.isBefore(state.perResourceUntil))
+                                && state.memberUris.stream().anyMatch(uri -> {
+                                    State member = states.get(uri);
+                                    return member != null && !member.expandMissed;
+                                })
+                        : individuallyPolled(state, now);
+                if (!unit) {
+                    continue;
+                }
+                units++;
+                asked += 1000.0 / Math.max(1, state.period.toMillis());
+                fastestMs = fastestMs < 0 ? state.period.toMillis()
+                        : Math.min(fastestMs, state.period.toMillis());
+            }
+        }
+        if (units == 0 || p95 <= 0) {
+            return new PollLoad(units, asked, cap, p95, 0.0, 0.0, fastestMs, -1, "");
+        }
+        double capacity = cap * 1000.0 / p95;
+        double demand = asked / capacity;
+        long sustainable = Math.round(fastestMs * demand);
+        String overload = demand <= 1.0 ? "" : String.format(Locale.ROOT,
+                "asked %.1f GET/s (%d fetch units, fastest %d ms) but at p95 %.0f ms "
+                        + "and concurrency cap %d this controller serves about %.1f GET/s: "
+                        + "periods need x%.1f (fastest %d ms -> about %d ms), fewer "
+                        + "subscribed resources, or a higher cap if the controller allows it. "
+                        + "Values degrade alike and say so in quality; nothing is dropped "
+                        + "silently and the cap is never exceeded to chase the rate",
+                asked, units, fastestMs, p95, cap, capacity, demand, fastestMs, sustainable);
+        return new PollLoad(units, asked, cap, p95, capacity, demand, fastestMs,
+                sustainable, overload);
+    }
 
     public List<ResourceDiagnostics> diagnostics() {
         synchronized (lock) {

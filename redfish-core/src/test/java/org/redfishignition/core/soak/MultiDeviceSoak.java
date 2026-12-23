@@ -144,6 +144,7 @@ public final class MultiDeviceSoak {
         long fastMs = Long.parseLong(a.getOrDefault("fastMs", "20"));
         int warmup = Integer.parseInt(a.getOrDefault("warmup", "10"));
         int recovery = Integer.parseInt(a.getOrDefault("recovery", "45"));
+        int cap = Integer.parseInt(a.getOrDefault("cap", "2"));
 
         ThreadPoolExecutor io = (ThreadPoolExecutor) Executors.newFixedThreadPool(16, r -> {
             Thread t = new Thread(r, "redfish-io");
@@ -159,20 +160,20 @@ public final class MultiDeviceSoak {
         List<Device> devices = new ArrayList<>();
         try {
             for (int i = 0; i < deviceCount; i++) {
-                devices.add(buildDevice(i, io, kind, expand));
+                devices.add(buildDevice(i, io, kind, expand, cap));
             }
             Device first = devices.get(0);
             System.out.printf("PLAN kind=%s arm=%s expand=%s devices=%d tags/device=%d "
                             + "telemetryTags=%d slowTags=%d naiveReqPerSecPerDevice=%.2f "
                             + "resources/device=%d subscriptions/device=%d "
-                            + "collections/device=%d fastMs=%d pool=16 scheduler=2 cap=2 "
+                            + "collections/device=%d fastMs=%d pool=16 scheduler=2 cap=%d "
                             + "sampled=%s canonical=%s%n",
                     kind, arm, expand, deviceCount, first.handle.tagCount(),
                     first.telemetryTags, first.slowTags,
                     first.telemetryTags + first.slowTags / 30.0,
                     first.handle.resourceCount(),
                     first.handle.subscriptionCount(), first.handle.collectionCount(),
-                    fastMs, first.sampledPath, first.canonicalUri);
+                    fastMs, cap, first.sampledPath, first.canonicalUri);
             System.out.println("PLAN effectivePeriods=" + first.handle.effectivePeriods());
             for (Device d : devices) {
                 d.sim.setLatency(Duration.ofMillis(fastMs));
@@ -244,7 +245,7 @@ public final class MultiDeviceSoak {
     }
 
     private static Device buildDevice(int index, ThreadPoolExecutor io, String kind,
-                                      ExpandMode expand) throws Exception {
+                                      ExpandMode expand, int cap) throws Exception {
         Sim sim;
         java.net.URI baseUri;
         CduSimulator cdu = null;
@@ -283,7 +284,7 @@ public final class MultiDeviceSoak {
                 .allowPlainHttp(true)
                 .connectTimeout(Duration.ofSeconds(5))
                 .requestTimeout(Duration.ofSeconds(10))
-                .maxConcurrentRequests(2)
+                .maxConcurrentRequests(cap)
                 .build());
         BrowseTree tree;
         PollEngine engine;
@@ -328,6 +329,7 @@ public final class MultiDeviceSoak {
         Map<Integer, Map<String, Long>> before = new LinkedHashMap<>();
         Map<Integer, Long> canonicalBefore = new LinkedHashMap<>();
         for (Device d : devices) {
+            d.sim.requests().reset();
             before.put(d.index, d.sim.requests().countsByUri());
             canonicalBefore.put(d.index, d.sim.requests().count("GET", d.canonicalUri));
             w.maxGoodAgeSec.put(d.index, 0.0);
@@ -446,6 +448,19 @@ public final class MultiDeviceSoak {
                         + "worstMaxGoodAgeSec=%.2f%n",
                 fast.size(), req.get(0), req.get(req.size() / 2), req.get(req.size() - 1),
                 sec.get(0), sec.get(sec.size() / 2), sec.get(sec.size() - 1), worstGoodAge);
+        for (Device d : devices) {
+            List<Long> outlets = w.deltaByUri.get(d.index).entrySet().stream()
+                    .filter(e -> e.getKey().matches(".*/Outlets/[0-9]+$"))
+                    .map(Map.Entry::getValue).sorted().toList();
+            if (!outlets.isEmpty()) {
+                System.out.printf("OUTLETS device=%d n=%d getsMin=%d getsMedian=%d getsMax=%d "
+                                + "peakConcurrency=%d expand=%s%n",
+                        d.index, outlets.size(), outlets.get(0),
+                        outlets.get(outlets.size() / 2), outlets.get(outlets.size() - 1),
+                        d.sim.requests().peakConcurrency(), d.engine.expandState());
+            }
+        }
+        devices.forEach(d -> System.out.println("LOAD device=" + d.index + " " + d.engine.load()));
         Device last = devices.get(devices.size() - 1);
         System.out.println("URIS device=" + last.index + " " + w.deltaByUri.get(last.index));
         System.out.println("URIS device=0 " + w.deltaByUri.get(0));
