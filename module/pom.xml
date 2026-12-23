@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.redfishignition</groupId>
+    <artifactId>redfish-ignition-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>redfish-ignition-module</artifactId>
+  <packaging>pom</packaging>
+  <name>Redfish Ignition - module</name>
+  <description>
+    Ignition 8.3 gateway module: device config, OPC UA browse/subscribe/
+    write bridge over redfish-core, diagnostics tags. Thin by design
+    (docs/DESIGN.md section 2): it adapts core, it does not reimplement it.
+  </description>
+
+  <modules>
+    <module>gateway</module>
+    <module>build</module>
+  </modules>
+
+  <properties>
+    <!-- Compiled against this exact SDK; the .modl requires it rather than
+         claiming compatibility with 8.3 releases whose driver API was
+         never checked. Bump deliberately, with a build. -->
+    <ignition.version>8.3.10</ignition.version>
+    <module-name>Redfish Driver</module-name>
+    <module-description>Redfish driver for Ignition. First device type: liquid cooling (CDUs) — curated OPC tags, coalesced polling, TOFU TLS pinning, read-only by default. Simulator-proven only; no hardware yet.</module-description>
+  </properties>
+
+  <!-- Inductive Automation's public Nexus, as in the SDK examples. -->
+  <pluginRepositories>
+    <pluginRepository>
+      <id>ia-releases</id>
+      <url>https://nexus.inductiveautomation.com/repository/inductiveautomation-releases</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </pluginRepository>
+  </pluginRepositories>
+
+  <repositories>
+    <repository>
+      <id>ia-releases</id>
+      <url>https://nexus.inductiveautomation.com/repository/inductiveautomation-releases</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>ia-thirdparty</id>
+      <url>https://nexus.inductiveautomation.com/repository/inductiveautomation-thirdparty</url>
+      <releases><enabled>true</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+</project>

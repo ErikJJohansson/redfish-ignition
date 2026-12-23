@@ -31,6 +31,10 @@ import java.util.Set;
  */
 public final class CsvProvisioning {
 
+    /** A fleet spreadsheet, not a denial of service. */
+    public static final int MAX_BYTES = 1024 * 1024;
+    public static final int MAX_ROWS = 5000;
+
     public static final List<String> COLUMNS = List.of(
             "name", "address", "port", "tls_mode", "fingerprint", "username", "secret_ref",
             "scan_floor_ms", "concurrency", "writes_enabled", "description");
@@ -67,7 +71,14 @@ public final class CsvProvisioning {
     }
 
     public static Result parse(String csv) {
+        if (csv != null && csv.length() > MAX_BYTES) {
+            throw new CsvException("CSV exceeds " + MAX_BYTES + " characters; refused whole");
+        }
         List<List<String>> rows = readRows(csv);
+        if (rows.size() > MAX_ROWS + 1) {
+            throw new CsvException("CSV has " + (rows.size() - 1) + " rows, over the "
+                    + MAX_ROWS + " row limit; refused whole");
+        }
         if (rows.isEmpty()) {
             throw new CsvException("empty CSV: header row required (" + COLUMNS + ")");
         }
@@ -252,8 +263,12 @@ public final class CsvProvisioning {
     }
 
     private static String quote(String value) {
-        return value.contains(",") || value.contains("\"") || value.contains("\n")
-                ? "\"" + value.replace("\"", "\"\"") + "\"" : value;
+        // Spreadsheet formula injection: a description starting = + - or @
+        // must export as text, not as something Excel evaluates on open.
+        String safe = !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0
+                ? "'" + value : value;
+        return safe.contains(",") || safe.contains("\"") || safe.contains("\n")
+                ? "\"" + safe.replace("\"", "\"\"") + "\"" : safe;
     }
 
     // ---- RFC 4180, small and honest -------------------------------------------------

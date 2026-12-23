@@ -160,6 +160,10 @@ public final class CduModelBuilder {
         BrowseTree build() {
             deviceDiagnostics();
             Segments unitSegments = new Segments();
+            // A unit whose Id sanitizes to Raw would have every tag parsed as
+            // a raw path, and Diagnostics is the driver's own tree.
+            unitSegments.allocate("Raw");
+            unitSegments.allocate("Diagnostics");
             int index = 0;
             for (DiscoveredUnit unit : service.units()) {
                 index++;
@@ -373,6 +377,7 @@ public final class CduModelBuilder {
             unit.leakDetection().ifPresent(ref -> statusTags(path, ref));
             registerCollection(unit.leakDetectors());
             Segments segments = new Segments();
+            segments.allocate("Status"); // the leak-detection status folder lives here
             int index = 0;
             for (ResourceRef ref : unit.leakDetectors()) {
                 index++;

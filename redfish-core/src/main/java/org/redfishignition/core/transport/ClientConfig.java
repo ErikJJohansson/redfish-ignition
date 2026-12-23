@@ -14,6 +14,8 @@ public final class ClientConfig {
     public static final String DEFAULT_SERVICE_ROOT = "/redfish/v1/";
     public static final int DEFAULT_CONCURRENCY = 2;
     public static final int MAX_CONCURRENCY = 4;
+    /** A Redfish resource, even expanded, is not tens of megabytes. */
+    public static final long DEFAULT_MAX_RESPONSE_BYTES = 16L * 1024 * 1024;
 
     private final URI baseUri;
     private final String serviceRootPath;
@@ -29,6 +31,7 @@ public final class ClientConfig {
     private final Duration requestTimeout;
     private final int maxConcurrentRequests;
     private final String userAgent;
+    private final long maxResponseBytes;
 
     private ClientConfig(Builder b) {
         this.baseUri = b.baseUri;
@@ -45,6 +48,7 @@ public final class ClientConfig {
         this.requestTimeout = b.requestTimeout;
         this.maxConcurrentRequests = b.maxConcurrentRequests;
         this.userAgent = b.userAgent;
+        this.maxResponseBytes = b.maxResponseBytes;
     }
 
     public URI baseUri() { return baseUri; }
@@ -61,6 +65,7 @@ public final class ClientConfig {
     public Duration requestTimeout() { return requestTimeout; }
     public int maxConcurrentRequests() { return maxConcurrentRequests; }
     public String userAgent() { return userAgent; }
+    public long maxResponseBytes() { return maxResponseBytes; }
 
     public static Builder builder(URI baseUri) {
         return new Builder(baseUri);
@@ -81,6 +86,7 @@ public final class ClientConfig {
         private Duration requestTimeout = Duration.ofSeconds(10);
         private int maxConcurrentRequests = DEFAULT_CONCURRENCY;
         private String userAgent = "redfish-ignition/0.1";
+        private long maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES;
 
         private Builder(URI baseUri) {
             this.baseUri = Objects.requireNonNull(baseUri, "baseUri");
@@ -100,6 +106,8 @@ public final class ClientConfig {
         public Builder requestTimeout(Duration d) { this.requestTimeout = d; return this; }
         public Builder maxConcurrentRequests(int n) { this.maxConcurrentRequests = n; return this; }
         public Builder userAgent(String ua) { this.userAgent = ua; return this; }
+        /** Hard cap on one response body; a buggy or hostile stack must not OOM the gateway. */
+        public Builder maxResponseBytes(long n) { this.maxResponseBytes = n; return this; }
 
         public ClientConfig build() {
             String scheme = baseUri.getScheme();
@@ -133,6 +141,9 @@ public final class ClientConfig {
                 if (tlsMode == TlsMode.PINNED && (pinnedFingerprint == null || pinnedFingerprint.isBlank())) {
                     throw new IllegalArgumentException("PINNED needs a fingerprint");
                 }
+            }
+            if (maxResponseBytes < 1024) {
+                throw new IllegalArgumentException("maxResponseBytes is absurdly small: " + maxResponseBytes);
             }
             Objects.requireNonNull(connectTimeout, "connectTimeout");
             Objects.requireNonNull(requestTimeout, "requestTimeout");

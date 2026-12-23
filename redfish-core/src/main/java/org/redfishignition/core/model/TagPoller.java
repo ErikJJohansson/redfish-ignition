@@ -46,17 +46,19 @@ public final class TagPoller {
         private final int resourceCount;
         private final int collectionCount;
         private final Map<String, Duration> effectivePeriods;
+        private final Map<String, String> clamped;
         private final ValueExtractor extractor;
         private boolean closed;
 
         Handle(List<PollEngine.Subscription> subscriptions, int tagCount, int resourceCount,
                int collectionCount, Map<String, Duration> effectivePeriods,
-               ValueExtractor extractor) {
+               Map<String, String> clamped, ValueExtractor extractor) {
             this.subscriptions = subscriptions;
             this.tagCount = tagCount;
             this.resourceCount = resourceCount;
             this.collectionCount = collectionCount;
             this.effectivePeriods = Map.copyOf(effectivePeriods);
+            this.clamped = Map.copyOf(clamped);
             this.extractor = extractor;
         }
 
@@ -81,6 +83,16 @@ public final class TagPoller {
         /** Resource URI to effective (floor-clamped) period. Honest rates, reported. */
         public Map<String, Duration> effectivePeriods() {
             return effectivePeriods;
+        }
+
+        /**
+         * Tags whose asked-for period was faster than the scan floor, path
+         * to "asked -> actually polled" in words. DESIGN section 6 promises
+         * diagnostics say so; this is where they get it. A slow tag riding
+         * a fast resource is not clamped — it is simply fresher than asked.
+         */
+        public Map<String, String> clampedTags() {
+            return clamped;
         }
 
         public ValueExtractor extractor() {
@@ -152,11 +164,21 @@ public final class TagPoller {
             effective.put(uri, subscription.effectivePeriod());
         }
         int tagCount = byResource.values().stream().mapToInt(List::size).sum();
+        Map<String, String> clamped = new LinkedHashMap<>();
+        interests.forEach((path, asked) -> {
+            String uri = resolve(tree, path).sourceUri();
+            Duration floor = engine.config().scanFloor();
+            if (asked.compareTo(floor) < 0) {
+                Duration actual = effective.getOrDefault(uri, floor);
+                clamped.put(path, asked.toMillis() + " ms asked, polled at "
+                        + actual.toMillis() + " ms (scan floor)");
+            }
+        });
         return new Handle(subscriptions, tagCount, byResource.size(), collections,
-                effective, extractor);
+                effective, clamped, extractor);
     }
 
-    private static TagNode resolve(BrowseTree tree, String path) {
+    static TagNode resolve(BrowseTree tree, String path) {
         if (RawPath.isRaw(path)) {
             RawPath raw = RawPath.parse(path, tree.config().serviceRootPath());
             return new TagNode(path, ValueType.UNKNOWN, null, false, raw.resourceUri(),

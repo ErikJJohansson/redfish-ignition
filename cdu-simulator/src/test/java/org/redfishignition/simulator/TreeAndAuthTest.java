@@ -110,6 +110,7 @@ class TreeAndAuthTest {
             client.login();
             sim.setHeatLoadKw(700);
             sim.advance(Duration.ofMinutes(10));
+            client.login(); // ten simulated minutes also expires the 600 s session
             JsonNode secondary = client.get(Uris.SECONDARY).body();
             assertEquals(700, secondary.get("HeatRemovedkW").get("Reading").asDouble(), 20);
             assertEquals(32.0, secondary.get("SupplyTemperatureCelsius").get("Reading").asDouble(), 0.3);
@@ -182,6 +183,7 @@ class TreeAndAuthTest {
             assertEquals(28.0, ok.body().get("SupplyTemperatureControlCelsius")
                     .get("SetPoint").asDouble(), 0.001);
             sim.advance(Duration.ofMinutes(15));
+            client.login(); // the session expired with the simulated clock
             assertEquals(28.0, client.get(Uris.SECONDARY).body()
                     .get("SupplyTemperatureCelsius").get("Reading").asDouble(), 0.2);
 

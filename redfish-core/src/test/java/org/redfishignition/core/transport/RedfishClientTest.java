@@ -73,6 +73,42 @@ class RedfishClientTest {
     }
 
     @Test
+    void concurrent401sOnOneDeadSessionReauthenticateExactlyOnce() throws Exception {
+        // Live gate Dec 22: a session wipe under 2-way polling produced 2
+        // logins / 2 live sessions, because each 401ing thread nulled the
+        // session unconditionally. Re-auth is single-flight per dead session.
+        try (RedfishClient client = TestClients.client(server)) {
+            client.get(CDU);
+            server.expireAllSessions();
+            int threads = 8;
+            ExecutorService pool = Executors.newFixedThreadPool(threads);
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<JsonNode>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit((Callable<JsonNode>) () -> {
+                    go.await();
+                    return client.get(CDU);
+                }));
+            }
+            go.countDown();
+            for (Future<JsonNode> f : futures) {
+                assertNotNull(f.get());
+            }
+            pool.shutdown();
+            assertEquals(2, server.count("POST", SESSIONS),
+                    "one initial login + exactly one re-auth for all concurrent 401s");
+        }
+    }
+
+    @Test
+    void describeNeverSaysNull() {
+        assertEquals("ConnectException: Connection refused",
+                RedfishClient.describe(new java.io.IOException(null,
+                        new java.net.ConnectException("Connection refused"))));
+        assertEquals("IOException", RedfishClient.describe(new java.io.IOException()));
+    }
+
+    @Test
     void badCredentialsFailImmediatelyWithoutGuessingLoop() {
         ClientConfig config = TestClients.config(server)
                 .credentials(Credentials.of(StubRedfishServer.USERNAME, "wrong-fake-password"))

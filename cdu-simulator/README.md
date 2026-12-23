@@ -35,8 +35,11 @@ deterministic with no wall-clock sleeps. Sensor noise comes from a seeded
 
 `org.redfishignition.simulator.Main` runs it on the real clock:
 `--port`, `--no-auth`, `--basic-auth`, `--layout`, `--expand`,
-`--latency-ms`, `--load-kw`, `--pumps`, `--tls-keystore/--tls-password`.
-Loopback only, test credentials only, Ctrl-C to stop. It is a development
+`--latency-ms`, `--load-kw`, `--pumps`, `--tls-keystore/--tls-password-file`,
+`--username/--credential-file`, `--control-port` (below).
+Passwords come from files outside the repo, never argv (visible in the
+process list) and never printed; `--credential-file` holds the password
+only, one line. Loopback only, Ctrl-C to stop. It is a development
 tool, not a service; don't leave it running.
 
 ## What it simulates
@@ -96,6 +99,31 @@ All programmatic, all reversible where that makes sense:
 `CHASSIS_ONLY` publishes the same sensor set under a bare chassis. That
 shape is a guess — no chassis-only CDU has been seen — and exists so
 discovery can be tested for reporting "no thermal equipment" cleanly.
+
+## Live-gate fault controls (opt-in)
+
+`--control-port 8481` (or `enableControl(port)` when embedding) opens fault
+controls on their own plain-HTTP loopback port — never routes on the
+Redfish server, so injected latency, a session wipe or TLS cannot lock the
+operator out, and control traffic never pollutes the request log. Off
+unless explicitly enabled; unauthenticated, loopback only. POST injects,
+DELETE on the same path restores, mutations answer with the full state:
+
+```
+GET    /control/state
+GET    /control/requests            Redfish counts; POST /control/requests/reset
+POST   /control/leak/{detector}?state=Critical|Warning
+POST   /control/blind-detector/{detector}?state=Absent|Unavailable
+POST   /control/secondary-offline
+POST   /control/pump-fail/{id}
+POST   /control/latency?ms=500      DELETE restores the startup latency
+POST   /control/sessions/wipe       one-shot; a fresh login works
+POST   /control/reset               all faults restored; sessions/log kept,
+                                    physics not rewound
+```
+
+Example: `curl -X POST localhost:8481/control/leak/DripTray`, then
+`curl -X DELETE localhost:8481/control/leak/DripTray`.
 
 ## Not simulated
 

@@ -4,6 +4,12 @@ A [Redfish](https://www.dmtf.org/standards/redfish) driver for
 Ignition 8.3, focused first on **coolant distribution units (CDUs) and
 liquid-cooling equipment**.
 
+The module is the general **Redfish Driver**; equipment classes are
+device types added under it. **Redfish Cooling (CDU) is the first device
+type** — and today the only one. Future device types (PDU, power) would
+slot in beside it if the cooling core earns them; none are built, stubbed,
+or promised, and the general name does not expand v1 scope (D-23).
+
 ## Why
 
 Liquid cooling is arriving in data centers faster than its controls
@@ -41,13 +47,26 @@ The shape of the driver:
 
 Early development, started December 2026.
 
-- **Mock-proven only. No hardware validation yet.** Development runs
-  against this project's own dynamic CDU simulator and DMTF's public
-  mockups. No real CDU has answered this code. Vendor Redfish stacks
-  vary in ways mockups do not, so treat every behaviour claim as
+- **Simulator-proven, hardware zero.** No real CDU has answered this
+  code. Development runs against this project's own dynamic CDU
+  simulator and DMTF's public mockups. Vendor Redfish stacks vary in
+  ways mockups do not, so treat every vendor-behaviour claim as
   provisional until a real device says otherwise.
-- The Ignition gateway module does not exist yet (Phase 3). What exists
-  first is the transport core, the curated model, and the simulator.
+- The Ignition module **has been installed and live-gated in Ignition
+  8.3.10** against the simulator (Dec 2026): TOFU TLS and pin-mismatch
+  refusal, browse, coalesced polling counted at the simulator (one GET
+  per resource per period, idle = zero requests), scan-floor clamping,
+  fault quality (blind leak detector bad, never false), setpoint writes
+  refused and verified by read-back, raw paths, on-demand reads, 404
+  re-discovery, a 20-minute soak with exact request counts, and
+  permission-gated diagnostics/CSV routes (401 without a session).
+- **Still unproven:** session/Basic auth with a gateway secret, the
+  generated config form and Designer/internal tags, diagnostics page
+  rendering and CSV apply in an admin session, OEM payloads, and any
+  hardware. The module is **unsigned**. The ranked ledger is
+  [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md), including orphan polling
+  after abrupt external OPC client death — a platform session-reaping
+  behaviour this driver documents rather than watchdogging.
 - **MIT licensed.** See [LICENSE](LICENSE).
 - Version `0.1.0-SNAPSHOT`. No releases, no support commitment.
 
@@ -65,9 +84,10 @@ JSON crawler. The full reasoning is in [docs/DESIGN.md](docs/DESIGN.md).
 |---|---|
 | `redfish-core/` | Client, discovery, poll engine, curated model. No Ignition dependencies. |
 | `cdu-simulator/` | Standalone dynamic Redfish CDU simulator for tests and development. Shares no model code with the client. |
-| `module/` | Ignition 8.3 gateway module. Placeholder; Phase 3, not in the reactor yet. |
+| `module/` | Ignition 8.3 gateway module: device config, OPC UA bridge, diagnostics tags. Simulator-proven in 8.3.10; see Status. |
 | `docs/DESIGN.md` | The design: browse tree, polling, auth/TLS, quality mapping, testing. |
 | `docs/DECISIONS.md` | Decision log with rationale. |
+| `docs/KNOWN-ISSUES.md` | Ranked known issues and unproven behaviour. |
 | `scripts/privacy-scan.sh` | Tree/commit scan run before anything is published. |
 
 ## Building
@@ -78,8 +98,9 @@ Requires JDK 17 and Maven 3.9+.
 mvn verify
 ```
 
-That builds and tests `redfish-core` and `cdu-simulator`. There is no
-gateway module to install yet.
+That builds and tests everything and packages the unsigned module
+(`module/build/target/`). The SDK comes from Inductive Automation's
+public Nexus; see `module/README.md` for signing and status.
 
 ## Standards references
 

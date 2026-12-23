@@ -1,7 +1,7 @@
 # Design — Redfish Ignition
 
-Status: Phase 0 design, December 2026. Mock-proven only; no real CDU
-has validated any of this yet. Where this document and a real device
+Status: December 2026 design, simulator-proven in Ignition 8.3.10
+(DECISIONS D-21); no real CDU has validated any of this yet. Where this document and a real device
 disagree, the device wins and this document gets corrected.
 
 Normative references (cited, never reproduced): DMTF **DSP0266**
@@ -57,6 +57,22 @@ Layering rule: if `redfish-core` ever needs an Ignition type to compile,
 the layering is wrong. The core speaks in its own value/quality/timestamp
 types; the module translates at the boundary.
 
+Device-type seam (D-23): the module is the general Redfish Driver, and
+equipment classes are device types — Ignition device extension points,
+returned as a list by the module hook (`getDeviceExtensionPoints()`).
+Cooling (CDU) is the first entry in that list, today the only one. The
+split that makes a second type cheap without building it now: core
+transport, auth/TLS, poll engine, quality and the raw hatch are
+equipment-agnostic and reusable as-is; the curated model, browse tree
+and writes are per device type, because curation is exactly the part
+that must not be generalised into a JSON crawl. Known seams a second
+type would have to touch, named rather than pre-refactored: CSV
+provisioning references the cooling type id directly
+(`GatewayCsvDeviceStore`), discovery walks to `ThermalEquipment`, and
+the config record is cooling-shaped. No stubs, no speculative
+abstraction: a second type refactors against a real second model, not
+an imagined one.
+
 HTTP is the JDK `HttpClient` (HTTP/1.1 by default for embedded stacks;
 connection reuse on, redirects off for API paths). JSON is Jackson 2.x
 tree model (`JsonNode`) at the wire boundary — Redfish payloads are
@@ -73,7 +89,9 @@ link properties.
    `ProtocolFeaturesSupported` (§6), and the links that matter:
    `ThermalEquipment`, `Chassis`, `SessionService`/`Links.Sessions`.
    A service with no `ThermalEquipment` link is reported as
-   "no thermal equipment", not retried forever.
+   "no thermal equipment". An empty tree re-discovers on bounded backoff
+   (D-22): it polls nothing, so nothing else could ever notice the
+   equipment arriving.
 2. Follow `ThermalEquipment`; follow whichever of `CDUs`,
    `HeatExchangers`, `ImmersionUnits`, `RPUs`, `CoolingLoops` are
    present. Each is a collection; members come from `Members[].@odata.id`
@@ -493,6 +511,12 @@ Explicitly out, so scope creep has to argue with a document:
 - Discovery by network scanning (mDNS/SSDP sweeps); devices are
   configured or provisioned (§10)
 - Being a Redfish conformance tool; DMTF ships validators, use theirs
+
+The module's general name (Redfish Driver, D-23) changes none of this:
+non-goals remain non-goals for v1. Naming the module for the protocol
+rather than the first equipment class only avoids a rename — and a
+config migration — if a second device type is ever earned; it is not a
+roadmap, and PDUs/power stay out until a decision entry lets them in.
 
 ## 13. Testing strategy
 

@@ -627,12 +627,29 @@ public final class PollEngine implements AutoCloseable {
         }
     }
 
-    /** Keep cadence from the scheduled time; never burst to catch up. */
+    /**
+     * Keep cadence from the scheduled time; never burst to catch up.
+     *
+     * <p>Phase is kept even when a poll finishes late. The first version
+     * scheduled {@code now + period} whenever the next slot was already
+     * past, so a resource queued behind the per-device concurrency cap on
+     * a 500 ms controller paid the queueing delay <em>and</em> a whole
+     * extra period: a 1 s resource effectively polled at about half rate
+     * (live gate, Dec 2026). Skipping the missed slots and landing on the
+     * next slot in the original phase recovers the asked-for rate as soon
+     * as the controller can hold it, without ever firing twice to catch
+     * up — the next due time is always strictly in the future.
+     */
     private Instant nextCadence(State state) {
         Instant now = clock.instant();
         Instant base = state.nextDue == null ? now : state.nextDue;
         Instant next = base.plus(state.period);
-        return next.isAfter(now) ? next : now.plus(state.period);
+        if (next.isAfter(now)) {
+            return next;
+        }
+        long periodMs = Math.max(1, state.period.toMillis());
+        long missed = Duration.between(next, now).toMillis() / periodMs + 1;
+        return next.plus(Duration.ofMillis(missed * periodMs));
     }
 
     private Duration grace(State state) {

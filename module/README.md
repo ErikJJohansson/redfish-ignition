@@ -1,12 +1,180 @@
-# Ignition module (Phase 3, not built yet)
+# Ignition module (Phase 3)
 
-This directory is a placeholder and is **not** in the Maven reactor.
-
-The Ignition 8.3 gateway module lands here in Phase 3, after the core
-client/model and the CDU simulator are proven against each other and
-against a foreign Redfish stack. Keeping it out of the reactor until
-then keeps the early build free of gateway SDK dependencies and keeps
-the core honest: if the core needs Ignition types to compile, the
+The Ignition 8.3 gateway module: device config, OPC UA browse /
+subscribe / write bridge over `redfish-core`, diagnostics tags, and the
+CSV-to-device mapping. Thin by design (`../docs/DESIGN.md` section 2) —
+every protocol opinion lives in core; this module owns lifecycle, nodes,
+and translation at the boundary. If core ever needs an Ignition type, the
 layering is wrong.
 
-See `../docs/DESIGN.md`, section "Architecture".
+The module is the general **Redfish Driver**; equipment classes are
+device types under it, and **Redfish Cooling (CDU) is the first** (today
+the only one). No other device type is built or stubbed (D-23).
+
+**Status, plainly: simulator-proven in Ignition 8.3.10, hardware zero,
+unsigned.** Live gates (Dec 2026) installed it against the project
+simulator and proved TOFU TLS, browse, coalesced polling counted at the
+simulator, fault quality, verified setpoint writes, raw paths, on-demand
+reads, 404 re-discovery, a 20-minute soak, and permission-gated routes.
+Auth with a gateway secret, the generated form, and Designer/internal
+tags were not in those gates (no admin session); no real CDU has answered
+any of it. What remains open is listed at the bottom, in
+`../docs/KNOWN-ISSUES.md`, and in `../docs/DECISIONS.md` (D-16, D-21).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `gateway/` | Gateway scope: hook, device extension point, config record, the device bridge, translation, tests |
+| `build/` | `.modl` packaging with the Ignition Maven plugin, license, module doc page |
+
+Module id `org.redfishignition.driver`, device type
+`org.redfishignition.RedfishCooling`, free module (MIT, no licensing).
+The `.modl` contains the gateway scope, redfish-core, and Jackson.
+slf4j, the SDK and Milo are the platform's; Jackson 2 ships in the
+.modl, because a module classloader cannot see the platform's copy
+(live gate, Dec 2026).
+
+## Building
+
+JDK 17, Maven 3.9+, and network access to Inductive Automation's public
+Nexus for the SDK (declared in `module/pom.xml`). From the repository
+root:
+
+```sh
+mvn verify
+```
+
+That builds core, the simulator, the gateway scope with its tests, and
+`module/build/target/Redfish-Driver-unsigned.modl`. Compiled
+against SDK **8.3.10** exactly, and the module requires 8.3.10 rather
+than claiming compatibility with 8.3 releases whose driver API was never
+checked.
+
+### Signing
+
+The Maven plugin produces an **unsigned** `.modl`; signing is a separate,
+maintainer-held step and no keystore or certificate lives in this
+repository. To sign a release: a code-signing certificate (self-signed or
+CA-issued) in a Java keystore, its full chain in PKCS7 form, and
+Inductive Automation's module-signer tool, per the SDK guide's "Module
+Signing" page. For development only, a non-production gateway can load
+unsigned modules with `-Dignition.allowunsignedmodules=true` in its
+wrapper configuration — never on a production gateway.
+
+## The device
+
+The cooling device type, as shipped today. One device = one Redfish service. Config, in the platform's generated
+extension-point form:
+
+- **Connection** — hostname/IP or full base URI, port, service root,
+  and an explicit plain-HTTP lab opt-in. A bare address is HTTPS; ticking
+  the lab box never downgrades it — plain HTTP takes an explicit
+  `http://` URI *and* the opt-in. Credentials in the address are refused.
+- **Security** — session auth (default), Basic, or none; username; the
+  password as a gateway **secret** (embedded or provider-referenced,
+  fetched on demand, never logged); TLS TOFU (default), pinned, system
+  trust store, or labelled bench-off. The TOFU pin persists in the
+  device's own gateway folder (`tls-pinned-fingerprint.txt`, with re-pin
+  instructions in the file) and shows in diagnostics.
+- **Polling** — scan floor (default 1 s, minimum 100 ms), concurrency
+  1–4 (default 2), timeouts, verified-`$expand` on/off, discovery retry.
+- **Writes** — off by default. On, only the five allowlisted
+  secondary-loop setpoints exist.
+
+Behaviour worth knowing before the first screen:
+
+- Discovery runs on a shared pool at startup; the root and
+  `Diagnostics/Driver/` nodes exist before and whether or not it
+  succeeds, so a faulted device can still say why. Transport faults
+  retry; **auth failures and TLS pin mismatches do not** — lockouts and
+  changed certificates need an operator, not persistence.
+- Subscriptions compile whole into core's coalescing plan (debounced, so
+  tag creation bursts are one plan, not a refetch storm). Tag-group rates
+  clamp at the scan floor; diagnostics report coalescing, backoff and
+  overload. Idle device = zero HTTP requests.
+- Quality: bad stays bad with no value (a blind leak detector is
+  `Bad_SensorFailure`, never `false`), uncertain keeps its value, aging
+  within grace stays Good with its original timestamp. OPC UA codes carry
+  no prose; the words are in the log and diagnostics tags.
+- Subscribed reads return the last polled value. An unsubscribed curated
+  or `Raw/` node reads the device once, coalesced by resource and held to
+  the scan floor (failures included), so a read loop cannot hammer the
+  controller; `maxAge` is honoured, and `maxAge` 0 asks for a fresh fetch.
+- A 404 on a discovered resource triggers auto re-discovery: debounced,
+  one at a time, at most one attempt per minute. The tree reconciles
+  (vanished curated tags leave browse), subscriptions recompile whole,
+  and a failed attempt keeps the old tree. `Rediscoveries` /
+  `LastRediscovery` carry the story; `ScanFloorClamping` names clamped
+  tags, asked vs polled (external OPC clients get the floor revised by
+  the platform before the driver sees the ask, so it cannot fire for them).
+- An **empty tree retries on its own bounded backoff** (30 s floor,
+  doubling to a 15-minute cap, jittered, never giving up): a tree with no
+  units polls nothing, so no 404 could ever announce the equipment's
+  return. `EmptyTreeRetry` says where it is. Auth and TLS-pin failures
+  stop it, as everywhere.
+- `Raw/` tags are manually addressed subscriptions, never browsed nodes,
+  read-only always, in the same poll plan.
+- Writes block for the device's answer (read, PATCH, read-back), refuse
+  by name with distinct status codes, and leave the full story in
+  `Diagnostics/Driver/LastWriteResult`.
+- Diagnostics are tags first: status, last error, firmware, TLS pin vs
+  observed, session, `$expand` state, request counts and latency
+  percentiles, coalescing ratio, backoff, overload factor. The same
+  snapshots also serve a permission-gated page and JSON (below), where
+  per-resource poll health fits.
+
+## Routes
+
+Under the platform data-route prefix for this module
+(`/data/org.redfishignition.driver/...`), platform permissions throughout
+— no open route:
+
+| Route | Permission | What |
+|---|---|---|
+| `GET /diagnostics` | READ | Fleet diagnostics page, server-rendered, no JavaScript, device text escaped |
+| `GET /diagnostics.json` | READ | The same snapshots as JSON |
+| `GET /csv-template` | READ | Provisioning CSV shape |
+| `POST /csv-import` | WRITE | Fleet provisioning. **Dry run by default**; `?dryRun=false` applies |
+
+CSV import is create-only (existing names skipped by name, never
+overwritten), validate-then-apply with a per-row JSON report, secrets
+only as `provider:secret-name` references. Devices are pushed as config
+resources through the gateway's ConfigurationManager, encoded by the
+platform's own extension-point codec. An API token is the intended
+provisioning path; a browser POST also needs the platform CSRF token.
+
+## Not done, named
+
+- **Hardware, auth, and the admin session.** No real CDU; session/Basic
+  auth with a gateway secret, the generated config form, Designer and
+  internal tags, diagnostics page rendering and CSV apply all still need
+  a gateway admin session the live gates did not have. Ranked in
+  `../docs/KNOWN-ISSUES.md`.
+- **Orphan polling** after abrupt external OPC client death is platform
+  session-reaping behaviour, documented with the SDK investigation in
+  `../docs/KNOWN-ISSUES.md` rather than watchdogged at the risk of
+  internal tags.
+- The platform's sampling-metrics page (`getSamplingMetrics` is not
+  overridden; the honest numbers are tags and the diagnostics page).
+- UNECE-coded `EngineeringUnits` OPC properties: units are stated in
+  node descriptions, never converted, until a code table is verified.
+- Health probe for idle devices, mode changes, everything in DESIGN
+  section 12.
+
+## Assumptions: confirmed and open
+
+Live gates confirmed the root NodeId shape, writes through the address
+space, the durable device folder (TOFU pin across restarts), and positive
+sampling intervals with the scan floor held. External nodeless `Raw/`
+monitored items were refused by the platform; a read materialises an
+unbrowsed node, after which subscription works. Still open:
+
+1. Ignition's internal device subscriptions deliver monitored items for
+   manually addressed `Raw/` NodeIds with no node behind them.
+2. The generated config form renders the nested record, enum selects
+   with choices, and the secret field as annotated; enum and boolean
+   `@DefaultValue`s parse as written.
+3. Whether an internal tag group faster than the scan floor reaches the
+   driver unrevised (where `ScanFloorClamping` is aimed), and what an
+   internal item's Milo session looks like (the orphan-polling question).

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Redfish Driver</title></head>
+<body>
+<h1>Redfish Driver</h1>
+<p>The general Redfish driver for Ignition 8.3. Equipment classes are
+device types added under it; the first — and today the only — device type
+is <em>Redfish Cooling (CDU)</em>, for liquid-cooling equipment.
+No other device type is built yet. Under Cooling,
+coolant distribution units browse as CDUs — primary and secondary loops,
+pumps, filters, reservoirs, leak detectors, health — with stable paths,
+honest quality, resource-coalescing polls and TOFU TLS fingerprint
+pinning. Read-only by default; the five standard secondary-loop setpoints
+are opt-in per device, range-checked and read back.</p>
+<p><strong>Mock-proven only.</strong> No real CDU has validated this driver
+yet. Design, decisions and current limits live in the project repository
+(docs/DESIGN.md, docs/DECISIONS.md, module/README.md).</p>
+<h2>First device</h2>
+<ol>
+<li>Create a device of type <em>Redfish Cooling (CDU)</em> with the
+controller's address and a read-only monitoring account.</li>
+<li>Check <code>Diagnostics/Driver/PinnedFingerprint</code> against the
+controller, out of band.</li>
+<li>Browse the unit; put telemetry in a sensible tag group and inventory
+(<code>Info/</code>) in a slow one. The scan floor is the fastest the
+controller will actually be asked for, whatever the tag group says.</li>
+</ol>
+</body>
+</html>

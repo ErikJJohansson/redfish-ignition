@@ -68,7 +68,9 @@ public final class TofuTrustManager implements X509TrustManager {
      * @return the fingerprint now in force
      * @throws TlsPinMismatchException when a pin exists and does not match
      */
-    public String checkFingerprint(String observed) throws TlsPinMismatchException {
+    // Synchronized: two concurrent first connections must make one trust
+    // decision, not race to record two pins.
+    public synchronized String checkFingerprint(String observed) throws TlsPinMismatchException {
         String normalized = Fingerprints.normalize(observed);
         observedFingerprint = normalized;
         String pin = prePinned != null ? prePinned

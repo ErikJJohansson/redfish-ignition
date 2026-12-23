@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.redfishignition</groupId>
+    <artifactId>redfish-ignition-module</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>redfish-ignition-build</artifactId>
+  <name>Redfish Ignition - module packaging</name>
+  <description>
+    Assembles the unsigned .modl with the Ignition Maven plugin. Signing
+    is a separate, maintainer-held step (see module/README.md); no
+    keystore lives in this repository or this build.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.redfishignition</groupId>
+      <artifactId>redfish-ignition-gateway</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.inductiveautomation.ignitionsdk</groupId>
+        <artifactId>ignition-maven-plugin</artifactId>
+        <version>1.2.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>modl</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <projectScopes>
+            <projectScope>
+              <!-- The plugin matches the Maven project <name>, not the
+                 artifactId (verified the empty-.modl way). -->
+              <name>Redfish Ignition - gateway scope</name>
+              <scope>G</scope>
+            </projectScope>
+          </projectScopes>
+
+          <moduleId>org.redfishignition.driver</moduleId>
+          <moduleName>${module-name}</moduleName>
+          <moduleDescription>${module-description}</moduleDescription>
+          <moduleVersion>${project.version}</moduleVersion>
+          <requiredIgnitionVersion>${ignition.version}</requiredIgnitionVersion>
+          <!-- MIT, no licensing: free module. -->
+          <freeModule>true</freeModule>
+          <licenseFile>license.html</licenseFile>
+          <documentationFile>doc/index.html</documentationFile>
+
+          <depends>
+            <depend>
+              <scope>G</scope>
+              <moduleId>com.inductiveautomation.opcua</moduleId>
+            </depend>
+          </depends>
+
+          <hooks>
+            <hook>
+              <scope>G</scope>
+              <hookClass>org.redfishignition.gateway.RedfishModuleHook</hookClass>
+            </hook>
+          </hooks>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

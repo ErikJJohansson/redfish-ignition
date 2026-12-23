@@ -13,6 +13,7 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
@@ -76,6 +77,13 @@ public final class RedfishClient implements AutoCloseable {
     private volatile Session session;
     private volatile boolean sessionsAbsent;
     private volatile JsonNode cachedServiceRoot;
+    // One auth failure is believed for a minute. Without this, every polled
+    // resource re-attempts a login on its own backoff and a revoked account
+    // becomes a credential loop against a lockout policy (D-17's reason,
+    // applied mid-poll as well as at discovery).
+    static final Duration AUTH_FAILURE_LATCH = Duration.ofSeconds(60);
+    private volatile Instant authFailedUntil;
+    private volatile String authFailure;
 
     public RedfishClient(ClientConfig config) {
         this(config, Clock.systemUTC());
@@ -214,24 +222,37 @@ public final class RedfishClient implements AutoCloseable {
 
     private Wire request(String method, String path, JsonNode body, String etag)
             throws RedfishException {
+        Instant latch = authFailedUntil;
+        if (latch != null && clock.instant().isBefore(latch)) {
+            throw new RedfishAuthException(authFailure
+                    + " (authentication not retried until " + latch + ")");
+        }
         ensureAuth();
+        Session used = session;
         try {
-            return sendWire(method, path, body, etag, authHeader());
+            return sendWire(method, path, body, etag, authHeader(used));
         } catch (RedfishHttpException e) {
             if (e.status() != 401 || config.authMode() == AuthMode.NONE) {
                 throw e;
             }
-            if (session == null) {
+            if (used == null) {
                 // Basic (configured or fallback): the same credentials
                 // will fail the same way. No guessing loop.
                 throw authException(e);
             }
-            // Session likely expired. Exactly one re-authentication.
-            LOG.info("401 from {}; re-authenticating once", config.deviceKey());
+            // Session likely expired. Exactly one re-authentication, even
+            // when several concurrent polls 401 on the same dead session:
+            // only the thread that still sees the failed session as current
+            // replaces it; the rest reuse the fresh one. (Live gate Dec 22:
+            // a session wipe under 2-way polling produced 2 logins and 2
+            // live sessions before this was single-flighted.)
             synchronized (sessionLock) {
-                session = null;
+                if (session == used) {
+                    LOG.info("401 from {}; re-authenticating once", config.deviceKey());
+                    session = null;
+                    ensureAuth();
+                }
             }
-            ensureAuth();
             try {
                 return sendWire(method, path, body, etag, authHeader());
             } catch (RedfishHttpException retry) {
@@ -243,13 +264,19 @@ public final class RedfishClient implements AutoCloseable {
         }
     }
 
-    private static RedfishAuthException authException(RedfishHttpException e) {
-        return new RedfishAuthException(e.status(), e.path(), e.errorCode(),
-                e.errorMessage(), e.extendedInfo());
+    private RedfishAuthException authException(RedfishHttpException e) {
+        RedfishAuthException failure = new RedfishAuthException(e.status(), e.path(),
+                e.errorCode(), e.errorMessage(), e.extendedInfo());
+        authFailure = failure.getMessage();
+        authFailedUntil = clock.instant().plus(AUTH_FAILURE_LATCH);
+        return failure;
     }
 
     private Header authHeader() {
-        Session current = session;
+        return authHeader(session);
+    }
+
+    private Header authHeader(Session current) {
         if (current != null) {
             return new Header(TOKEN_HEADER, current.token());
         }
@@ -299,20 +326,32 @@ public final class RedfishClient implements AutoCloseable {
             inFlight.acquire();
             acquired = true;
             started = System.nanoTime();
-            HttpResponse<String> response =
-                    http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpResponse<InputStream> streamed =
+                    http.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
+            String responseBody;
+            try (InputStream in = streamed.body()) {
+                byte[] bytes = in.readNBytes((int) Math.min(
+                        config.maxResponseBytes() + 1, Integer.MAX_VALUE));
+                if (bytes.length > config.maxResponseBytes()) {
+                    metrics.recordFailure(System.nanoTime() - started, ErrorClass.PROTOCOL);
+                    throw new RedfishException(ErrorClass.PROTOCOL,
+                            "response for " + path + " exceeds " + config.maxResponseBytes()
+                                    + " bytes; refused rather than buffered");
+                }
+                responseBody = new String(bytes, StandardCharsets.UTF_8);
+            }
             long nanos = System.nanoTime() - started;
-            int status = response.statusCode();
+            int status = streamed.statusCode();
             if (status == 304) {
                 metrics.recordSuccess(nanos);
-                return new Wire(status, null, response.headers(), clock.instant());
+                return new Wire(status, null, streamed.headers(), clock.instant());
             }
             if (status >= 200 && status < 300) {
-                JsonNode parsed = parseBody(response.body(), path);
+                JsonNode parsed = parseBody(responseBody, path);
                 metrics.recordSuccess(nanos);
-                return new Wire(status, parsed, response.headers(), clock.instant());
+                return new Wire(status, parsed, streamed.headers(), clock.instant());
             }
-            RedfishHttpException failure = httpException(status, path, response.body());
+            RedfishHttpException failure = httpException(status, path, responseBody);
             metrics.recordFailure(nanos, failure.errorClass());
             throw failure;
         } catch (RedfishException e) {
@@ -326,11 +365,11 @@ public final class RedfishClient implements AutoCloseable {
             if (trustManager != null && trustManager.lastMismatch() != null) {
                 throw trustManager.lastMismatch();
             }
-            throw new RedfishException(ErrorClass.TLS, "TLS failure for " + path + ": " + e.getMessage(), e);
+            throw new RedfishException(ErrorClass.TLS, "TLS failure for " + path + ": " + describe(e), e);
         } catch (IOException e) {
             metrics.recordFailure(System.nanoTime() - started, ErrorClass.TRANSPORT);
             throw new RedfishException(ErrorClass.TRANSPORT,
-                    method + " " + path + " failed: " + e.getMessage(), e);
+                    method + " " + path + " failed: " + describe(e), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new RedfishException(ErrorClass.TRANSPORT, method + " " + path + " interrupted", e);
@@ -339,6 +378,21 @@ public final class RedfishClient implements AutoCloseable {
                 inFlight.release();
             }
         }
+    }
+
+    /** Never "failed: null" (live gate Dec 22, simulator stopped): the JDK
+     *  HttpClient wraps connect failures in an IOException with no message
+     *  and the real cause underneath. */
+    static String describe(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t.getMessage() != null && !t.getMessage().isBlank()) {
+                return t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return e.getClass().getSimpleName();
     }
 
     private JsonNode parseBody(String text, String path) throws RedfishException {
@@ -561,8 +615,20 @@ public final class RedfishClient implements AutoCloseable {
         }
         String pathPart = value.split("\\?", 2)[0];
         for (String segment : pathPart.split("/")) {
-            if (segment.equals("..") || segment.equals(".")) {
+            // Decoded once for the check: %2e%2e is .. to plenty of embedded
+            // stacks, and %2f/%5c smuggle separators past a segment check.
+            String decoded = segment.replaceAll("(?i)%2e", ".")
+                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\");
+            if (decoded.equals("..") || decoded.equals(".") || decoded.contains("/")
+                    || decoded.contains("\\")) {
                 throw new IllegalArgumentException("Redfish path escape refused: " + path);
+            }
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == ' ') {
+                throw new IllegalArgumentException(
+                        "control or space character in Redfish path: " + path);
             }
         }
         int fragment = value.indexOf('#');

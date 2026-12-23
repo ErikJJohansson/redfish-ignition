@@ -272,4 +272,27 @@ class PollEngineTest {
     private static ResourceUpdate last(List<ResourceUpdate> updates) {
         return updates.get(updates.size() - 1);
     }
+
+    @Test
+    void latePollKeepsPhaseInsteadOfPayingAnExtraPeriod() {
+        // Live gate, Dec 2026: at 500 ms controller latency a 1 s resource
+        // queued behind the concurrency cap finished after its next slot,
+        // and now+period scheduling charged it the queueing delay AND a
+        // whole extra period (~0.5 Hz effective). Missed slots are skipped,
+        // phase is kept, and nothing bursts to catch up.
+        PollEngine engine = engine(ProtocolFeatures.NONE);
+        engine.subscribe(CONNECTOR, Duration.ofSeconds(1), u -> { });
+        engine.tick().join();
+        assertEquals(1, server.gets(CONNECTOR));
+        clock.advance(Duration.ofMillis(2600)); // two slots missed while queued
+        engine.tick().join();
+        assertEquals(2, server.gets(CONNECTOR), "one late poll, not a catch-up burst");
+        clock.advance(Duration.ofMillis(399));
+        engine.tick().join();
+        assertEquals(2, server.gets(CONNECTOR), "next slot is t0+3 s, not yet");
+        clock.advance(Duration.ofMillis(2));
+        engine.tick().join();
+        assertEquals(3, server.gets(CONNECTOR),
+                "due on the original phase, not completion + 1 s");
+    }
 }

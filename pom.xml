@@ -12,13 +12,15 @@
   <description>Redfish driver for Ignition, liquid-cooling equipment first.</description>
 
   <!--
-    The Ignition gateway module (module/) is deliberately NOT in this
-    reactor yet. It arrives in Phase 3, once the core client and model
-    are proven against simulators. See docs/DESIGN.md.
+    Phase 3 added module/ once core was proven against the simulator and
+    a foreign stack (docs/DESIGN.md). Core still has no Ignition
+    dependencies; only module/ knows the gateway exists. Building the
+    full reactor needs the public Inductive Automation Nexus for the SDK.
   -->
   <modules>
     <module>redfish-core</module>
     <module>cdu-simulator</module>
+    <module>module</module>
   </modules>
 
   <properties>

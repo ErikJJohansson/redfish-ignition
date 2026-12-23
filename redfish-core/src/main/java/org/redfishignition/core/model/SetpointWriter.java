@@ -151,7 +151,24 @@ public final class SetpointWriter {
         String patchedUri;
         ObjectNode body = mapper.createObjectNode();
         if (dataSourceUri != null && !dataSourceUri.isBlank()) {
-            patchedUri = dataSourceUri;
+            // Device-published, so not trusted with the driver's credentials
+            // beyond the service root: a Control lives under it, an account
+            // service or a firmware endpoint is not a setpoint target.
+            String normalized;
+            try {
+                normalized = client.normalizePath(dataSourceUri);
+            } catch (IllegalArgumentException e) {
+                return refused(Refusal.DEVICE_REFUSED, path, value, previous,
+                        "unusable DataSourceUri: " + e.getMessage());
+            }
+            String root = client.config().serviceRootPath();
+            String rootTrimmed = root.endsWith("/") ? root.substring(0, root.length() - 1) : root;
+            if (!normalized.equals(rootTrimmed) && !normalized.startsWith(rootTrimmed + "/")) {
+                return refused(Refusal.DEVICE_REFUSED, path, value, previous,
+                        "DataSourceUri " + normalized + " is outside the service root "
+                                + rootTrimmed + "; refused as a write target");
+            }
+            patchedUri = normalized;
             body.put("SetPoint", value);
         } else {
             patchedUri = target.connectorUri();

@@ -41,6 +41,7 @@ public final class SimulatorConfig {
     private final double initialLoadKw;
     private final double supplySetpointCelsius;
     private final double flowSetpointLitersPerMinute;
+    private final int controlPort;
 
     private SimulatorConfig(Builder b) {
         this.port = b.port;
@@ -65,6 +66,7 @@ public final class SimulatorConfig {
         this.initialLoadKw = b.initialLoadKw;
         this.supplySetpointCelsius = b.supplySetpointCelsius;
         this.flowSetpointLitersPerMinute = b.flowSetpointLitersPerMinute;
+        this.controlPort = b.controlPort;
     }
 
     public static Builder builder() {
@@ -118,6 +120,18 @@ public final class SimulatorConfig {
     public double supplySetpointCelsius() { return supplySetpointCelsius; }
     public double flowSetpointLitersPerMinute() { return flowSetpointLitersPerMinute; }
 
+    /**
+     * Fault-control port, or -1 (default) for no control server at all.
+     * Opt-in only: normal test and manual paths never open it. When enabled
+     * it is a separate plain-HTTP server on loopback (0 = ephemeral), so
+     * injected latency, session wipes and TLS never lock the operator out
+     * of the controls, and control traffic never pollutes the Redfish
+     * request log. It is unauthenticated by design for local gate work;
+     * loopback plus explicit opt-in is the boundary.
+     */
+    public int controlPort() { return controlPort; }
+    public boolean controlEnabled() { return controlPort >= 0; }
+
     public static final class Builder {
         private int port = 0;
         private String username = DEFAULT_USERNAME;
@@ -141,6 +155,7 @@ public final class SimulatorConfig {
         private double initialLoadKw = 1180.0;
         private double supplySetpointCelsius = 32.0;
         private double flowSetpointLitersPerMinute = 1472.0;
+        private int controlPort = -1;
 
         public Builder port(int port) { this.port = port; return this; }
         public Builder username(String username) { this.username = Objects.requireNonNull(username); return this; }
@@ -162,6 +177,9 @@ public final class SimulatorConfig {
         public Builder initialLoadKw(double initialLoadKw) { this.initialLoadKw = initialLoadKw; return this; }
         public Builder supplySetpointCelsius(double celsius) { this.supplySetpointCelsius = celsius; return this; }
         public Builder flowSetpointLitersPerMinute(double lpm) { this.flowSetpointLitersPerMinute = lpm; return this; }
+
+        /** Explicitly enable the loopback fault-control server (0 = ephemeral). Off unless called. */
+        public Builder enableControl(int port) { this.controlPort = port; return this; }
 
         /**
          * Serve HTTPS from a PKCS12 keystore the caller provides. The
@@ -188,6 +206,9 @@ public final class SimulatorConfig {
             }
             if (latency.isNegative()) {
                 throw new IllegalArgumentException("latency must not be negative");
+            }
+            if (controlPort < -1 || controlPort > 65535) {
+                throw new IllegalArgumentException("controlPort out of range: " + controlPort);
             }
             if (noisePercent < 0) {
                 throw new IllegalArgumentException("noisePercent must not be negative");

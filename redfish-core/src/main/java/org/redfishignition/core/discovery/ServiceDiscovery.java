@@ -39,6 +39,13 @@ public final class ServiceDiscovery {
 
     private static final Logger LOG = LoggerFactory.getLogger(ServiceDiscovery.class);
     private static final int MAX_COLLECTION_PAGES = 100;
+    /**
+     * Total resources one discovery pass will fetch. A CDU is dozens, a big
+     * chassis sensor list is hundreds; a stack publishing a hundred thousand
+     * members is a defect or an attack, and either way discovery stops by
+     * name instead of walking it for an hour.
+     */
+    static final int DEFAULT_MAX_RESOURCES = 5000;
 
     private static final Map<String, EquipmentKind> UNIT_COLLECTIONS = new LinkedHashMap<>();
 
@@ -50,6 +57,8 @@ public final class ServiceDiscovery {
     }
 
     private final RedfishClient client;
+    private final int maxResources;
+    private boolean capWarned;
 
     // Per-pass state, reset in discover().
     private Map<String, JsonNode> cache;
@@ -57,7 +66,12 @@ public final class ServiceDiscovery {
     private Map<String, DiscoveredChassis> chassisByUri;
 
     public ServiceDiscovery(RedfishClient client) {
+        this(client, DEFAULT_MAX_RESOURCES);
+    }
+
+    ServiceDiscovery(RedfishClient client, int maxResources) {
         this.client = client;
+        this.maxResources = maxResources;
     }
 
     public synchronized DiscoveredService discover() throws RedfishException {
@@ -65,7 +79,13 @@ public final class ServiceDiscovery {
         warnings = new ArrayList<>();
         chassisByUri = new LinkedHashMap<>();
 
+        capWarned = false;
         String rootUri = client.config().serviceRootPath();
+        // Always a fresh root. The client caches it from auth, and a cached
+        // root makes re-discovery blind to exactly the change it exists for:
+        // a ThermalEquipment link that appeared after first discovery would
+        // never be seen, however often an empty tree retried.
+        client.invalidateServiceRoot();
         JsonNode root = client.serviceRoot();
         cache.put(rootUri, root);
         ProtocolFeatures features = ProtocolFeatures.fromServiceRoot(root);
@@ -283,6 +303,15 @@ public final class ServiceDiscovery {
         JsonNode cached = cache.get(normalized);
         if (cached != null) {
             return Optional.of(cached);
+        }
+        if (cache.size() >= maxResources) {
+            if (!capWarned) {
+                capWarned = true;
+                warnings.add("discovery stopped at " + maxResources
+                        + " resources; the service publishes more than a cooling"
+                        + " controller plausibly holds, and the tree is truncated");
+            }
+            return Optional.empty();
         }
         try {
             JsonNode body = client.get(normalized);

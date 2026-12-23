@@ -84,6 +84,7 @@ public final class CduSimulator implements AutoCloseable {
     private Instant lastPhysicsSync;
     private HttpServer server;
     private ExecutorService executor;
+    private ControlServer control;
 
     public CduSimulator(SimulatorConfig config) {
         this.config = Objects.requireNonNull(config, "config");
@@ -123,10 +124,18 @@ public final class CduSimulator implements AutoCloseable {
         server.setExecutor(executor);
         server.createContext("/", this::handle);
         server.start();
+        if (config.controlEnabled()) {
+            control = new ControlServer(this);
+            control.start(config.controlPort());
+        }
     }
 
     @Override
     public synchronized void close() {
+        if (control != null) {
+            control.close();
+            control = null;
+        }
         if (server != null) {
             server.stop(0);
             server = null;
@@ -151,6 +160,19 @@ public final class CduSimulator implements AutoCloseable {
     }
 
     public SimulatorConfig config() { return config; }
+
+    /** Actual control port; throws when control was not explicitly enabled. */
+    public int controlPort() {
+        if (control == null) {
+            throw new IllegalStateException("control server not enabled (enableControl / --control-port)");
+        }
+        return control.port();
+    }
+
+    /** e.g. {@code http://127.0.0.1:8481} — plain HTTP even when Redfish is TLS. */
+    public URI controlBaseUri() {
+        return URI.create("http://127.0.0.1:" + controlPort());
+    }
     public Layout layout() { return layout; }
     public ExpandMode expandMode() { return expandMode; }
     public CduPhysics physics() { return physics; }
@@ -286,6 +308,31 @@ public final class CduSimulator implements AutoCloseable {
 
     public void expireAllSessions() { sessionsByToken.clear(); }
     public void setSessionTtl(Duration ttl) { this.sessionTtl = Objects.requireNonNull(ttl); }
+
+    /**
+     * Restore every injected fault at once (detectors, sensors, connectors,
+     * pumps, filter, latency, HTTP and auth faults). Sessions survive —
+     * a reset must not log the client out — the request log keeps its
+     * counts, and physics is not rewound: a drained reservoir stays drained.
+     */
+    public void resetFaults() {
+        faults.nullSensors.clear();
+        faults.absentSensors.clear();
+        faults.leakStates.clear();
+        faults.primaryOffline = false;
+        faults.secondaryOffline = false;
+        faults.errorByUri.clear();
+        faults.failNextByUri.clear();
+        faults.force401Uris.clear();
+        faults.rejectAllTokens = false;
+        faults.latencyByUri.clear();
+        faults.globalLatency = config.latency();
+        physics.setLeakActive(false);
+        physics.setFilterDirty(false);
+        for (int id = 1; id <= config.pumpCount(); id++) {
+            physics.restorePump(id);
+        }
+    }
 
     public void setExpandMode(ExpandMode mode) { this.expandMode = Objects.requireNonNull(mode); }
     public void setLayout(Layout layout) { this.layout = Objects.requireNonNull(layout); }

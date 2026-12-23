@@ -116,3 +116,143 @@ Chassis sensors get an explained placeholder folder, not curated tags —
 their readings already arrive through excerpts, and a second poll of the
 same sensor is the waste coalescing exists to remove. The simulator is a
 test-scope dependency of core: the arrow points one way, D-04 intact.
+
+## D-16 — Module bridge written from the public SDK; live proof is its own gate
+
+Phase 3. The 8.3 driver API is a Milo address space behind a
+`DeviceExtensionPoint`; the bridge was written fresh from the public SDK
+jars (8.3.10) and Inductive Automation's public SDK examples, with core
+untouched and Ignition-free. It compiles, unit-tests and packages an
+unsigned `.modl` (gateway scope + core, nothing else; Jackson/slf4j/SDK
+provided). It has never been installed on a gateway. Assumptions a live
+gateway must confirm are listed in `module/README.md` — root NodeId
+shape, manually addressed `Raw/` subscriptions with no node behind them,
+tag writes arriving through the address space, generated-form rendering,
+and the device folder's durability. Until that gate runs against the
+simulator, every bridge behaviour claim is provisional in exactly the way
+D-12 means.
+
+## D-17 — Auth and TLS faults do not retry; diagnostics exist before discovery
+
+Transport faults retry discovery on the configured interval. An auth
+failure or a TLS pin mismatch faults the device by name and stops:
+credential loops trip controller lockouts, and a changed certificate
+needs an operator's re-pin, not persistence. The root and
+`Diagnostics/Driver/` nodes are created before discovery, so a faulted
+device is browsable enough to say why. The TOFU pin is one explained file
+in the device's gateway folder; a corrupted pin file is a pin that will
+not match, never no pin.
+
+## D-18 — Subscriptions are the only poll trigger; reads are last-polled
+
+Subscription changes debounce and recompile whole into core's coalescing
+plan; tag-group rates clamp at the scan floor (minimum 100 ms), and a
+subscriber's period still wins over the model's slow-class advice, per
+the model contract. Browsed reads return the last polled value and an
+unsubscribed node reads `Bad_WaitingForInitialData` — an on-demand GET
+nobody scheduled is the uncoalesced polling DESIGN section 6 exists to
+prevent. `Raw/` tags are subscriptions without nodes, so browse still
+never enumerates them. Writes block for the device's read-back and refuse
+with distinct OPC UA codes plus words in diagnostics, because status
+codes carry no prose.
+
+## D-19 — Diagnostics as tags; CSV mapping done, applying deferred
+
+No custom web page and no sampling-metrics override in this phase: status,
+latency percentiles, session, `$expand` state, firmware, coalescing,
+backoff and overload are tags screens can alarm on, and inventing
+histogram shapes for a platform page would be worse than the empty
+optional. CSV parsing, validation and row-to-device mapping (referenced
+secrets as `provider:secret-name`, anonymous rows explicit) are done and
+tested; creating config resources from them waits until the gateway's
+config CRUD is checked live, because a half-applied fleet is worse than a
+spreadsheet that waits. The module requires Ignition 8.3.10 exactly — the
+SDK it was compiled against — and signing stays a maintainer-held step
+outside the repository.
+
+## D-20 — Deferred v1: 404 re-discovery, on-demand reads, CSV apply, page
+
+Supersedes the deferred halves of D-18 and D-19, with the politeness rules
+kept rather than waived. A 404 on a known resource triggers auto
+re-discovery through a core gate: 2 s debounce, one at a time, at most
+one attempt per 60 s, old tree kept on failure, vanished curated tags
+leave browse and subscribed ones answer unknown by name. Unsubscribed
+reads fetch once per resource, coalesced across the read, floor-held
+including failures, so a read loop costs one GET per scan floor and the
+timestamp says so; `maxAge` is honoured. Poll cadence keeps its phase
+after a late poll (the live gate's ~0.5 Hz at 500 ms latency was queueing
+plus an extra period), and diagnostics name scan-floor clamping tag by
+tag. CSV provisioning applies create-only through the platform's
+ConfigurationManager and its own extension-point codec — dry run by
+default at the route, existing names skipped, per-row report, secrets
+only as references. Diagnostics gain a server-rendered, permission-gated
+page and JSON beside the tags (no JavaScript, device text escaped); the
+sampling-metrics override stays unbuilt for D-19's reason. All of this is
+suite-proven only until a gateway gate runs it: route mounting and
+permissions, config push starting a device, node deletion under live
+subscriptions, and on-demand reads through external and internal clients
+are the named live checks.
+
+## D-21 — Live gates: simulator-proven in 8.3.10, and what they killed
+
+Supersedes the "never installed" half of D-16. Three simulator gates in
+Ignition 8.3.10 (Dec 2026) proved install, TOFU TLS and pin-mismatch
+refusal, browse, coalescing counted at the simulator, idle = zero
+requests, fault quality, verified writes, raw paths, on-demand reads, 404
+re-discovery, cadence under 500 ms latency, a 20-minute soak with exact
+counts, and permission-gated routes. They also killed assumptions, which is
+what gates are for: Jackson must ship in the .modl (the platform copy is
+invisible to a module classloader); external nodeless Raw/ monitored items
+are refused, so a read materialises an unbrowsed node; the platform revises
+external sampling intervals to the scan floor before the driver sees them,
+so the clamping diagnostic cannot fire for external clients; and an empty
+tree was a one-way state (D-22). Auth with a gateway secret, the generated
+form, and Designer/internal tags were not in the gates. Hardware remains
+zero, and D-12 stands.
+
+## D-22 — Skeptical pass: empty retries, hostile stacks, no orphan watchdog
+
+An adversarial review against the running code, after the gates. An empty
+tree re-discovers on bounded backoff (30 s floor, doubling, 15-minute cap,
+jittered, never giving up; auth/TLS stop it), and discovery always fetches a
+fresh service root — the cached root would have made every retry blind to a
+ThermalEquipment link that appeared later. The stack on the other end is no
+longer assumed friendly: response bodies are capped, discovery stops by name
+at a resource cap, encoded traversal is refused in client and raw paths,
+write targets are confined to the service root, an auth failure is latched
+for a minute instead of looping per polled resource, infinite readings are
+bad quality, a degraded leak detector is uncertain, unit Ids cannot hijack
+Raw/ or Diagnostics, CSV import is size/row-capped and its export cannot
+carry spreadsheet formulas, and Raw/ nodes and the on-demand cache are
+bounded. Orphan polling after abrupt external OPC client death is
+documented, not watchdogged: the SDK hooks all hang off a session close that
+did not happen, and a last-contact watchdog could kill legitimate internal
+tags. The ranked remainder is docs/KNOWN-ISSUES.md.
+
+## D-23 — Module named for the protocol; Cooling is the first device type
+
+The module is the **Redfish Driver**, not the Redfish Cooling Driver.
+Equipment classes are device types added under it; Redfish Cooling
+(CDU) is the first, and today the only one. Rationale: the protocol
+layer (transport, auth/TLS, coalesced polling, quality, raw hatch) is
+already equipment-agnostic, and renaming a shipped module later — after
+configs, documentation and habits encode "cooling" as the module — costs
+more than naming it correctly while the installed base is one lab
+gateway. Future types (PDU, power) would be further entries in the
+hook's extension-point list, beside Cooling, each with its own curated
+model.
+
+Ids deliberately kept. Module id `org.redfishignition.driver` was already
+generic, so the rename is display-only: same id means an in-place
+upgrade, no config migration, TOFU pins and devices untouched. Device
+type id `org.redfishignition.RedfishCooling` stays cooling-specific
+because it *is* the cooling type, and because type ids live in stored
+device configs — it was right the first time and is stable forever. The
+picker display "Redfish Cooling (CDU)" likewise already says what the
+type is. Only the module name, its description, the doc page and the
+`.modl` filename (`Redfish-Driver-unsigned.modl`) changed.
+
+No scope change, stated plainly so the name cannot be cited as one: v1
+is CDUs, DESIGN section 12 non-goals stand (PDUs and power included), no
+stubs or speculative refactor were added. The seams a second type would
+touch are named in DESIGN section 2 instead of pre-built.

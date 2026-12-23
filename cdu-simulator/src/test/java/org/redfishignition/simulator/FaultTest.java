@@ -69,6 +69,7 @@ class FaultTest {
                     .get("DetectorState").asText());
 
             sim.advance(Duration.ofHours(5));
+            client.login(); // five simulated hours outlives any session
             assertTrue(client.get(Uris.RESERVOIR).body()
                     .get("FluidLevelPercent").get("Reading").asDouble() < 65,
                     "the coolant went somewhere");

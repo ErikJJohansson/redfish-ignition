@@ -106,8 +106,20 @@ public record RawPath(String resourceUri, String jsonPointer) {
                     "raw resource must not carry a query or fragment: " + uri);
         }
         for (String segment : uri.split("/")) {
-            if (segment.equals("..") || segment.equals(".")) {
+            // One decode already happened; a still-encoded separator or dot
+            // segment is a second decode waiting on the controller.
+            String decoded = segment.replaceAll("(?i)%2e", ".")
+                    .replaceAll("(?i)%2f", "/").replaceAll("(?i)%5c", "\\");
+            if (decoded.equals("..") || decoded.equals(".") || decoded.contains("/")
+                    || decoded.contains("\\")) {
                 throw new RawPathException(Refusal.ESCAPE, "path escape refused: " + uri);
+            }
+        }
+        for (int i = 0; i < uri.length(); i++) {
+            char c = uri.charAt(i);
+            if (c < 0x20 || c == 0x7F || c == ' ') {
+                throw new RawPathException(Refusal.ESCAPE,
+                        "control or space character in raw resource: " + uri);
             }
         }
         String root = serviceRootPath.endsWith("/")

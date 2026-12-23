@@ -162,4 +162,18 @@ class TagPollerTest {
         engine.tick().join();
         assertEquals(0, cdu.server.totalRequests());
     }
+
+    @Test
+    void clampedTagsAreNamedWithAskedAndActualRates() {
+        Map<String, Duration> interests = Map.of(
+                "CDU_1/Secondary/Flow", Duration.ofMillis(50),
+                "CDU_1/Secondary/Info/RatedFlow", Duration.ofMinutes(5));
+        try (TagPoller.Handle handle = TagPoller.subscribe(engine, tree, interests, this::collect)) {
+            assertEquals(1, handle.clampedTags().size(),
+                    "the slow tag riding a fast resource is fresher than asked, not clamped");
+            assertTrue(handle.clampedTags().get("CDU_1/Secondary/Flow")
+                    .contains("50 ms asked, polled at 1000 ms"),
+                    handle.clampedTags().toString());
+        }
+    }
 }

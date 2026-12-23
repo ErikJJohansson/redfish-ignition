@@ -77,14 +77,18 @@ public final class ValueExtractor {
         boolean aging = poll == PollStatus.AGING;
 
         // The blind-detector rule outranks the reading itself: a detector
-        // that cannot see must never produce false. A detector resource that
-        // is absent/offline outright is bad for that reason first.
+        // that cannot see must never produce false. It also outranks the
+        // generic state table for this tag: a detector that is absent or
+        // offline outright is still, specifically, a blind detector --
+        // that is the reason an operator alarms on, so that is the reason
+        // the tag carries. The device state stays in the detail.
         if (node.extraction().kind() == Extraction.Kind.LEAK_DETECTED) {
             Quality state = stateQuality(stateOf(body));
             if (state != null && state.isBad()) {
-                return new TagValue(node.path(), null, state, timestamp);
+                return bad(node, Quality.Reason.BLIND_DETECTOR,
+                        state.detail() + "; detector cannot see", timestamp);
             }
-            return leakDetected(node, body, aging, timestamp);
+            return leakDetected(node, body, state, aging, timestamp);
         }
 
         Quality stateQuality = node.stateSensitive() ? stateQuality(stateOf(body)) : null;
@@ -153,7 +157,8 @@ public final class ValueExtractor {
                 : Quality.good();
     }
 
-    private TagValue leakDetected(TagNode node, JsonNode body, boolean aging, Instant timestamp) {
+    private TagValue leakDetected(TagNode node, JsonNode body, Quality stateQuality,
+                                  boolean aging, Instant timestamp) {
         JsonNode state = body.get("DetectorState");
         if (state == null) {
             return bad(node, Quality.Reason.MISSING, "DetectorState is gone", timestamp);
@@ -163,9 +168,9 @@ public final class ValueExtractor {
                     "DetectorState is " + describeNode(state), timestamp);
         }
         return switch (state.asText()) {
-            case "OK" -> new TagValue(node.path(), false, combine(null, aging), timestamp);
+            case "OK" -> new TagValue(node.path(), false, combine(stateQuality, aging), timestamp);
             case "Warning", "Critical" ->
-                    new TagValue(node.path(), true, combine(null, aging), timestamp);
+                    new TagValue(node.path(), true, combine(stateQuality, aging), timestamp);
             // Absent, Unavailable, and anything a newer schema invents: a
             // detector this driver cannot interpret is blind, never dry.
             default -> bad(node, Quality.Reason.BLIND_DETECTOR,
@@ -283,7 +288,9 @@ public final class ValueExtractor {
     /** Convert or return null. No string-to-number heroics: types are contracts. */
     private static Object convert(ValueType type, JsonNode node) {
         return switch (type) {
-            case DOUBLE -> node.isNumber() ? node.asDouble() : null;
+            // 1e999 parses to Infinity; an infinite flow is a defect, not a reading.
+            case DOUBLE -> node.isNumber() && Double.isFinite(node.asDouble())
+                    ? node.asDouble() : null;
             case LONG -> toLong(node);
             case BOOLEAN -> node.isBoolean() ? node.asBoolean() : null;
             case STRING -> node.isTextual() ? node.asText() : null;
@@ -296,7 +303,9 @@ public final class ValueExtractor {
             return node.asLong();
         }
         // 1500000.0 is an integer a stack serialized loosely; 1500000.5 is not.
-        if (node.isNumber() && node.asDouble() == Math.rint(node.asDouble())) {
+        if (node.isNumber() && Double.isFinite(node.asDouble())
+                && node.asDouble() == Math.rint(node.asDouble())
+                && Math.abs(node.asDouble()) < 9.223372036854776E18) {
             return (long) node.asDouble();
         }
         return null;
