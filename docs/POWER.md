@@ -4,7 +4,7 @@ Status: core model and discovery, wired into the gateway module as the
 **Redfish Power (PDU)** device type (D-24) — one type for rack PDUs and
 transfer switches, classified by the service; no writes field on the
 form; CSV `device_type=power` encodes the power config shape. Proven
-against schema-shaped fixtures, the dynamic power simulator (913 tags in
+against schema-shaped fixtures, the dynamic power simulator (956 tags in
 8 GETs a fully subscribed scan, counted at the simulator; breaker trip,
 ATS transfer, session wipe, sensor twins never double-polled, idle zero)
 and DMTF's public-pdu mockup (197 resources into 566 tags over 36 source
@@ -13,6 +13,11 @@ Dec 22, 2026** against the simulator (913-tag PDU at 8.00 requests a
 second whole-tree, 373-tag ATS transfer, writes refused with nothing
 sent, restart persistence); **no real PDU or transfer switch has
 validated any of this** (D-12 stands).
+Guide-shaped vendor trees (Vertiv many-circuit mains and
+context-keyed line current, CPI multi-PDU-per-address, and a CPI
+guide-defect variant) are measured in a scorecard in
+`docs/SCHEMA-NOTES-POWER.md`; historical gate counts below predate the
+`ElectricalContext` tags that scorecard added (D-26).
 Metering first; every write is deferred and refuses by name
 (`docs/POWER-WRITES.md`). A 20-PDU core spot soak (sensor-twin shape,
 whole tree at 1 s telemetry, counts at the simulators) held every fast
@@ -68,8 +73,9 @@ model leans on:
 - `Metrics/` — unit power/energy/load and published environment excerpts
 - `Mains/`, `Branches/`, `Subfeeds/`, `Feeders/` — per circuit: voltage,
   current, real/apparent/reactive power, PF, energy, frequency, published
-  load percent, imbalance, `Phases/<quantity>/<key>`, breaker and power
-  state, ratings
+  load percent, imbalance, `Phases/<quantity>/<key>`, context-keyed
+  `Current/<context>` where a stack publishes that shape, breaker and power
+  state, electrical context, ratings
 - `Outlets/` — metering only where published, state read-only, name/label,
   branch URI. An unmetered outlet has no current tag, not a 0 A tag.
 - `OutletGroups/`, `Environment/` (accessory sensors), `LeakDetection/`,

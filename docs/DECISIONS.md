@@ -346,3 +346,32 @@ seconds a sweep, and a diagnostic that flatters is worse than none.
 Proof at its real weight: simulator soaks and suite only, hardware
 zero, expand-ignored not yet run in a gateway (KNOWN-ISSUES issue 3
 carries the table and the residual ceiling).
+
+## D-26 — Vendor quirks are measured shapes, not vendor branches
+
+The documented Vertiv and CPI trees (SCHEMA-NOTES-POWER.md) became original
+fixtures and a scorecard before any code changed, because "supports vendor
+X" is a claim about shapes and the honest version is countable: tags landed,
+tags Bad, facts absent, words wearing the wrong quality. Before: the
+Vertiv-shaped tree lost all six line currents to a Bad flat tag and dropped
+`ElectricalContext` and `MainsRedundancy` whole; the CPI-shaped tree already
+enumerated three PDUs behind one address cleanly, while its guide-defect
+variant let non-enum state words wear Good and swallowed a non-schema
+`Sensors` object silently. After: 678/678 and 576/576 Good on the clean
+trees, and the defects degrade by name (the table and poll numbers are in
+the schema notes).
+
+The fixes are shape rules in the shared model, never vendor detection: a
+context-keyed `CurrentAmps` reads as `Current/<context>` wherever it
+appears, `ElectricalContext` and redundancy health curate where published,
+curated `PowerState`/`BreakerState` outside their schema enums are
+Uncertain-with-value, and a stray inline `Sensors` object is a named
+warning. No `Manufacturer` string is ever branched on — firmware changes
+shapes without changing names, and a name branch is a lie waiting for a
+rebrand. Rejected, with reasons in the scorecard: parsing string readings,
+plausibility thresholds, inferring Tripped or rollups, curating OEM or
+residual current from existence alone, probing unadvertised `$expand`, and
+building anything for a vendor whose document is not public. Writes stay
+deferred whole, quirks included. Proof at its real weight: guide-shaped
+fixtures on a stub server, hardware still zero; the first real PDU gets to
+disagree with every number here.

@@ -110,12 +110,13 @@ class PowerSimulatorIntegrationTest {
                             "outlet " + o + " must not be fetched beside its collection");
                 }
                 // Exact, so a model or engine change that costs requests is
-                // a reviewed diff: 913 tags over 51 resources, 8 GETs a scan
+                // a reviewed diff: 956 tags over 51 resources, 8 GETs a scan
+                // (913 before ElectricalContext curated on every circuit and outlet, D-26)
                 // with $expand verified (root, unit, metrics, mains, and one
                 // expanded GET each for branches, outlets, groups, sensors).
-                assertEquals(913, h.tree().tags().size());
+                assertEquals(956, h.tree().tags().size());
                 assertEquals(51, handle.resourceCount());
-                assertEquals(8, gets, "913 tags, 8 GETs, counted at the simulator");
+                assertEquals(8, gets, "956 tags, 8 GETs, counted at the simulator");
                 TagValue amps = h.latest().get("PDU_1/Outlets/Outlet_1/Current");
                 assertTrue(amps.quality().isGood(), amps.toString());
                 assertTrue(amps.asDouble() > 0, "a loaded outlet: " + amps);
@@ -175,7 +176,8 @@ class PowerSimulatorIntegrationTest {
                     base + "/Metrics/Power", Duration.ofSeconds(5));
             try (TagPoller.Handle ignored = h.subscribe(interests)) {
                 h.scan();
-                assertEquals(373, h.tree().tags().size());
+                assertEquals(391, h.tree().tags().size(),
+                        "373 before ElectricalContext and MainsRedundancy health, D-26");
                 assertEquals("SourceA",
                         h.latest().get(base + "/Transfer/ActiveMainsId").asString());
                 assertTrue(h.latest().get(base + "/Metrics/Power").asDouble() > 1000);

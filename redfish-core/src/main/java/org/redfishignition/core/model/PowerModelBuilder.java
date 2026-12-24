@@ -141,6 +141,10 @@ public final class PowerModelBuilder {
         /** Sensor resources tags actually read, for collection registration. */
         private final Set<String> sensorSources = new LinkedHashSet<>();
         private final List<String> modelWarnings = new ArrayList<>();
+        /** Stray inline Sensors objects, summarised: a stack that prints one
+         *  per circuit must not make the warnings tag a copy of its tree. */
+        private int straySensors;
+        private String firstStraySensors;
         /** Schema keys run to about a dozen; a hundred phase keys is a defect. */
         private static final int MAX_PHASE_KEYS = 24;
 
@@ -188,6 +192,12 @@ public final class PowerModelBuilder {
         private List<String> mergedWarnings() {
             List<String> all = new ArrayList<>(service.warnings());
             all.addAll(modelWarnings);
+            if (straySensors > 0) {
+                all.add(straySensors + " resource(s) publish a non-schema Sensors object "
+                        + "inside the resource (first: " + firstStraySensors + "); not curated "
+                        + "(readings arrive through the excerpts, the objects themselves are "
+                        + "reachable via Raw/)");
+            }
             return List.copyOf(all);
         }
 
@@ -250,6 +260,20 @@ public final class PowerModelBuilder {
                 fieldIfPresent(base + "/" + field, ref, ValueType.LONG, "s",
                         field + ", read-only", RateClass.SLOW, false, cfg, field);
             }
+            // Redundancy health is the transfer switch's own qualification
+            // verdict (both sources qualified / one / none on documented
+            // firmware), published as published: the sources' states beside
+            // it are the evidence, and neither is derived from the other.
+            String redundancy = "MainsRedundancy";
+            fieldIfPresent(base + "/MainsRedundancy/Health", ref, ValueType.STRING, null,
+                    "Mains redundancy health, as published", RateClass.TELEMETRY, false,
+                    redundancy, "Status", "Health");
+            fieldIfPresent(base + "/MainsRedundancy/State", ref, ValueType.STRING, null,
+                    "Mains redundancy state, as published", RateClass.TELEMETRY, false,
+                    redundancy, "Status", "State");
+            fieldIfPresent(base + "/MainsRedundancy/HealthRollup", ref, ValueType.STRING, null,
+                    "Mains redundancy health rollup, as published", RateClass.TELEMETRY, false,
+                    redundancy, "Status", "HealthRollup");
             String criteria = "TransferCriteria";
             fieldIfPresent(base + "/Criteria/OverVoltageRMSPercent", ref, ValueType.DOUBLE, "%",
                     "Over-voltage transfer criterion", RateClass.SLOW, false,
@@ -333,6 +357,16 @@ public final class PowerModelBuilder {
         /** Excerpts, phases, state and ratings shared by circuits and outlets. */
         private void electrical(String path, ResourceRef ref, List<ExcerptDef> excerpts,
                                 boolean circuit) {
+            // A Sensors object inside a circuit or outlet is in no schema
+            // (one vendor guide prints one anyway). Its readings are not
+            // attributed by guessing which excerpt they twin; the defect is
+            // named in warnings and the object stays reachable via Raw/.
+            JsonNode stray = ref.snapshot() == null ? null : ref.snapshot().get("Sensors");
+            if (stray != null && stray.isObject() && !stray.has("@odata.id")) {
+                if (straySensors++ == 0) {
+                    firstStraySensors = ref.uri();
+                }
+            }
             for (ExcerptDef def : excerpts) {
                 excerptIfPresent(path, ref, def);
             }
@@ -370,6 +404,13 @@ public final class PowerModelBuilder {
                 }
             }
             stateAndIdentity(path, ref);
+            // Which conductor this is, in the schema's words. On a mains
+            // collection holding phases, lines and sources side by side this
+            // plus CircuitType and the published properties are the
+            // classification; Id spelling (Phase_A, Line_A) is never parsed.
+            fieldIfPresent(path + "/Info/ElectricalContext", ref, ValueType.STRING, null,
+                    "Electrical context (Line1, Line1ToNeutral, Total, ...), as published",
+                    RateClass.SLOW, false, "ElectricalContext");
             fieldIfPresent(path + "/Info/RatedCurrent", ref, ValueType.DOUBLE, "A",
                     "Rated maximum current, after de-rating as published",
                     RateClass.SLOW, false, "RatedCurrentAmps");
@@ -392,7 +433,10 @@ public final class PowerModelBuilder {
                     "Power state, read-only (switching is deferred, docs/POWER-WRITES.md)",
                     RateClass.TELEMETRY, false, "PowerState");
             fieldIfPresent(path + "/PowerEnabled", ref, ValueType.BOOLEAN, null,
-                    "Can be powered", RateClass.TELEMETRY, false, "PowerEnabled");
+                    "PowerEnabled, as published (the schema's \"can be powered\"; "
+                            + "documented firmware also uses it for \"has measurements\", "
+                            + "so it is never read as either claim here)",
+                    RateClass.TELEMETRY, false, "PowerEnabled");
             fieldIfPresent(path + "/PowerControlLocked", ref, ValueType.BOOLEAN, null,
                     "Power control locked at the device", RateClass.SLOW, false,
                     "PowerControlLocked");
@@ -544,6 +588,11 @@ public final class PowerModelBuilder {
                 }
                 node = node.get(segment);
             }
+            if (node.isObject() && !node.has("Reading")
+                    && propertyPath.length == 1 && propertyPath[0].equals("CurrentAmps")
+                    && contextKeyedCurrent(path, ref, units, description, node)) {
+                return;
+            }
             if (node.isObject() && !node.has("Reading")) {
                 String sensorUri = RedfishJson.text(node, "DataSourceUri");
                 if (sensorUri != null && plausibleServicePath(sensorUri)) {
@@ -557,6 +606,68 @@ public final class PowerModelBuilder {
             }
             tag(path, ValueType.DOUBLE, units, ref.uri(), Extraction.excerpt(propertyPath),
                     description, RateClass.TELEMETRY, true);
+        }
+
+        /**
+         * The one documented non-standard excerpt shape: a line circuit's
+         * {@code CurrentAmps} as an object keyed by electrical-context name,
+         * each value holding {@code Reading} (docs/SCHEMA-NOTES-POWER.md,
+         * Vertiv). Read as {@code Current/<context>} tags, one per published
+         * key, with no flat {@code Current} beside them — a flat tag would
+         * report Bad forever, and picking a key to promote would be choosing
+         * which conductor the operator meant. Narrow on purpose: only
+         * {@code CurrentAmps}, only when at least one key really holds a
+         * Reading, keys capped and sanitized like phase keys, anything else
+         * in the object named in a warning rather than silently dropped. A
+         * stack that does this to voltage too will show a Bad flat tag and a
+         * field report, which is the evidence that would widen this.
+         *
+         * @return true when context tags were built and the flat tag must not be
+         */
+        private boolean contextKeyedCurrent(String path, ResourceRef ref, String units,
+                                            String description, JsonNode node) {
+            if (RedfishJson.text(node, "DataSourceUri") != null) {
+                return false; // a sensor excerpt missing its Reading, not this shape
+            }
+            List<String> keys = new ArrayList<>();
+            int ignored = 0;
+            Iterator<String> names = node.fieldNames();
+            while (names.hasNext()) {
+                String key = names.next();
+                JsonNode value = node.get(key);
+                if (key.equals("Oem") || key.contains("@")) {
+                    continue;
+                }
+                if (value != null && value.isObject() && value.has("Reading")) {
+                    keys.add(key);
+                } else {
+                    ignored++;
+                }
+            }
+            if (keys.isEmpty()) {
+                return false;
+            }
+            if (ignored > 0 || keys.size() > MAX_PHASE_KEYS) {
+                modelWarnings.add(ref.uri() + " CurrentAmps is context-keyed with "
+                        + keys.size() + " Reading key(s) and " + ignored + " other "
+                        + "entr" + (ignored == 1 ? "y" : "ies")
+                        + "; at most " + MAX_PHASE_KEYS + " context tags are built and "
+                        + "the rest is reachable via Raw/");
+            }
+            Segments segments = new Segments();
+            for (String key : keys.subList(0, Math.min(keys.size(), MAX_PHASE_KEYS))) {
+                String segment = segments.allocate(CduModelBuilder.sanitize(key));
+                if (segment.isEmpty()) {
+                    continue;
+                }
+                tag(path + "/" + segment, ValueType.DOUBLE, units, ref.uri(),
+                        Extraction.excerpt("CurrentAmps", key),
+                        description + " (" + key + ", from a context-keyed CurrentAmps "
+                                + "as published; the same current as any Phases/ key, "
+                                + "not additional)",
+                        RateClass.TELEMETRY, true);
+            }
+            return true;
         }
 
         /**

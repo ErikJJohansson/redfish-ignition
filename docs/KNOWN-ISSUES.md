@@ -315,3 +315,20 @@ Filed, because each needs a design call or hardware:
   not either and some stacks publish outside it. It is a GET with the
   device's own credentials to the operator-configured host; writes remain
   confined, and there are no power writes.
+
+## 11. Vendor shapes are guide-shaped, and guides are not firmware
+
+The Vertiv and CPI scorecard (SCHEMA-NOTES-POWER.md) is built from public
+guides, and one of those guides contradicts its own schemas — which is why
+its tree exists in a clean and a defect-carrying variant, and why string
+readings stay Bad instead of being parsed on a guide's authority. Residual
+risks, filed plainly: the context-keyed-current rule covers the one
+documented property, so a stack keying voltage the same way shows a Bad
+flat tag until a field report widens it; the residual-current and OEM
+spellings in the fixture are placeholders, Raw-only by design; CPI schema
+versions are unrecorded and current ones are used unclaimed; session
+ceilings, real `$expand` absence, and controller latency are stub numbers
+(25–50 ms configured delays, p95 72–94 ms on a 2-core test box), not a
+management card's; and no vendor tree has run in a gateway. Raritan remains
+unclaimed whole. What would settle each is the same thing issue 1 asks for:
+one real unit, browsed.

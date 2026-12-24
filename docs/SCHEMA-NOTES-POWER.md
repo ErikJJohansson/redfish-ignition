@@ -319,3 +319,105 @@ Traps a client must survive, all present in DMTF's own example:
   evidence-destroying writes on shared rack power. The simulator refuses
   every action with 501 so no client path grows against an open door;
   when writes ship they are opt-in, default off, and read-back verified.
+
+## Vendor scorecard (guide-shaped fixtures, measured Dec 2026)
+
+The shapes above are now fixtures (`VendorFixture` in core test sources,
+original numbers, accounting closed where the shape allows) run through
+discovery, the model, quality and the poll engine (`VendorQuirkTest`).
+Guide-shaped is not hardware: a real unit can still disagree, and two
+spellings the notes do not record (the residual-current property name, the
+OEM object's contents) are labelled placeholders that only prove those
+shapes stay Raw-only. Measured before any fix, then after:
+
+| Tree | Before | After |
+|---|---|---|
+| Vertiv-shaped PDU + ATS (24 + 12 outlets, 6 + 8 mains circuits, no `$expand`) | 634 tags, 628 Good, 6 Bad; 44 published facts absent | **678 tags, all Good, no warnings** |
+| CPI-shaped, 3 PDUs behind one address | 576 tags, all Good | 576 tags, all Good (enumeration already worked) |
+| CPI-shaped with the guide's defects | 571 Good, 5 Bad, 0 Uncertain | 568 Good, 3 Uncertain, 5 Bad, 2 named warnings |
+
+What was wrong, exactly:
+
+- **Vertiv line currents were Bad forever.** All six `Line_*` circuits'
+  context-keyed `CurrentAmps` built a flat `Current` tag reporting
+  `NO_VALUE`. They now read as `Current/<context>` tags, one per published
+  key, no flat tag beside them — narrowly: only `CurrentAmps`, only when a
+  key really holds a `Reading`, keys capped and sanitized like phase keys,
+  anything else in the object named in a warning. A stack doing this to
+  voltage too will show a Bad flat tag, which is the evidence that would
+  widen it.
+- **`ElectricalContext` was dropped everywhere** (42 tags on this tree; the
+  project's own simulator published it too). On a mains collection holding
+  phases, lines and sources side by side, context plus `CircuitType` and
+  the published properties are the classification; Id spelling is still
+  never parsed. `MainsRedundancy` health/state were likewise absent (2
+  tags) and are now published as published, beside the source states that
+  are their evidence.
+- **`PowerEnabled` was described as "can be powered"**, which documented
+  firmware contradicts ("has measurements": the fixture's unmetered outlets
+  are On with `PowerEnabled` false). The description now refuses both
+  readings; the value is as published.
+- **Non-enum state words wore Good.** `PowerState: "ON"` / `"Powered"` and
+  `BreakerState: "Closed"` read Good, invisible to any alarm on the schema
+  words. Curated `PowerState`/`BreakerState` outside their schema enums are
+  now kept, Uncertain (`UNKNOWN_STATE`), never normalised — the same rule
+  an unknown `Status.State` already had. Raw/ stays as published.
+- **A non-schema `Sensors` object inside a circuit was silent.** It is now
+  a named model warning; its readings are not attributed by guessing which
+  excerpt they twin, and the object stays reachable via Raw/.
+
+What already held, measured rather than assumed: many-circuit mains and
+per-kind property sets browse whole; `BreakerState: Off` with optimistic
+`Health: OK` is good data beside good data, and no `Tripped` tag or boolean
+is invented from it; a `StandbySpare` source at full voltage is Good;
+serial-built environmental sensor Ids curate by `ReadingType`; one session
+covers a whole discovery against a documented ceiling of 15; MAC-derived
+numeric selectors enumerate by links with the same outlet Ids kept apart
+by unit; string readings (`"2.50"`, `"2.5 A"`) are Bad `TYPE_MISMATCH` with
+no value, unambiguous or not; a null reading is Bad; a dangling collection
+member is a 404 warning with the other twelve outlets standing; duplicate
+outlet and unit Ids get deterministic distinct paths; a 200-digit Id is
+truncated into a segment; a 40-key context object caps at 24 tags with a
+warning; Basic auth configured works with no session spent.
+
+Poll economics on the expand-absent shapes (stub server, counts at the
+server, concurrency cap 2; latency is the stub's configured delay plus
+test-stack overhead on a 2-core box, so p95 is the number to quote):
+
+- **Vertiv-shaped whole tree:** 678 tags over 69 source resources, one sweep
+  is 69 GETs — one a resource, no collection GET, no `$expand` ever asked
+  for — peak concurrency 2, p95 about 72 ms, sustainable period about
+  2.5 s. Asked at 500 ms the driver names it: 138 GET/s asked against about
+  29 served, demand factor 4.7, honest floor about 2.4 s, every resource
+  still served stalest-first, cap never exceeded. That is the
+  expand-ignored ceiling fix (D-25) on the shape it was filed for.
+- **CPI-shaped at documented cadence:** 576 tags, 55 resources, three PDUs
+  whole-tree at 15 s with a 50 ms controller (p95 about 94 ms): one sweep
+  about 2.5 s, demand factor 0.17, sustainable period about 2.6 s. The
+  guide's 15–60 s guidance fits with room even whole-tree; one GET per
+  outlet is what coalescing already does, and the driver never needs the
+  per-tag version of that sentence.
+
+Deliberately not chased, each for a stated reason:
+
+- **Raritan**: no public document, no claimed shape, nothing built.
+- **Residual current and OEM objects, curated**: the notes record existence,
+  not spelling or semantics. Raw/ reaches them; curation waits for hardware.
+- **Parsing string readings**, even unambiguous ones: types are contracts,
+  and a guide whose examples contradict its schemas is not evidence a stack
+  sends strings. Bad-and-visible is the field report that would change this.
+- **Plausibility policing**: a 9999 A outlet reads Good. Thresholds need a
+  rating, a de-rating and a policy; that is the engineer's alarm, not a
+  driver-invented limit.
+- **Inferring `Tripped`, a transfer counter, or a health rollup** the
+  firmware did not publish (D-05). Off conflates causes and the tag says so
+  by saying only Off.
+- **The write quirks** — overloaded branch `ResetMetrics`, outlet
+  `PowerControl` `Cancel` and its required `Delay` — because writes are
+  deferred whole (docs/POWER-WRITES.md); they are recorded here so the write
+  design meets them on paper first.
+- **Session-ceiling special cases**: one client holds one session and
+  re-authenticates once; a ceiling of 15 is other clients' problem until
+  hardware shows otherwise.
+- **Probing `$expand` a stack never advertised**, and context-keyed shapes
+  beyond the one documented property.

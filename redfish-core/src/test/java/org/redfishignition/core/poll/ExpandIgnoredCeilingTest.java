@@ -177,7 +177,10 @@ class ExpandIgnoredCeilingTest {
     void overloadDegradesEveryMemberAlike() throws Exception {
         // 12 members, 50 ms each, cap 2, asked every 200 ms: demand is
         // 1.5x capacity. Stalest-first claiming is what keeps the tail
-        // of the map from paying for the head's full cadence.
+        // of the map from paying for the head's full cadence. The window is
+        // long enough for a small build box, where test-stack overhead can
+        // add tens of ms to every configured 50 ms delay (measured: 4-5
+        // GETs each in 2.4 s, fairness intact, capacity simply lower).
         StubRedfishServer server = serverWith(12, 50);
         PollEngine engine = new PollEngine(client(server, 2), pool(4),
                 ProtocolFeatures.NONE, config());
@@ -186,7 +189,7 @@ class ExpandIgnoredCeilingTest {
                         .mapToObj(ExpandIgnoredCeilingTest::member).toList(),
                 Duration.ofMillis(200), u -> { });
 
-        runFor(engine, 2400);
+        runFor(engine, 3600);
 
         List<Integer> gets = memberGets(server, 12);
         int min = gets.stream().mapToInt(Integer::intValue).min().orElse(0);

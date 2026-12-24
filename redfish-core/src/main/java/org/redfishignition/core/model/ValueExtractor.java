@@ -9,6 +9,7 @@ import org.redfishignition.core.transport.RedfishJson;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -39,6 +40,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ValueExtractor {
 
     private final Map<String, ValueType> rawTypes = new ConcurrentHashMap<>();
+
+    /** Schema enums for the two state words an operator alarms on by string
+     *  equality. A value outside them is kept, Uncertain: "ON" wearing Good
+     *  is a state no alarm on "On" will ever see, and normalising it would be
+     *  inventing the vendor's meaning. Newer-schema values land here too,
+     *  exactly as an unknown {@code Status.State} does. */
+    private static final Map<String, Set<String>> STATE_ENUMS = Map.of(
+            "PowerState", Set.of("On", "Off", "PoweringOn", "PoweringOff", "Paused",
+                    "Sleeping", "Hibernating"),
+            "BreakerState", Set.of("Normal", "Tripped", "Off"));
 
     /** Type a raw tag has been pinned to, once inferred. For diagnostics. */
     public Optional<ValueType> inferredRawType(String path) {
@@ -132,7 +143,28 @@ public final class ValueExtractor {
                     node.extraction().describe() + " is " + describeNode(located.node())
                             + ", tag holds " + node.type(), timestamp);
         }
+        if (stateQuality == null) {
+            stateQuality = unknownStateWord(node, value);
+        }
         return new TagValue(node.path(), value, combine(stateQuality, aging), timestamp);
+    }
+
+    /** Uncertain for a curated PowerState/BreakerState outside its schema
+     *  enum; null for everything else, Raw/ included (as published there). */
+    private static Quality unknownStateWord(TagNode node, Object value) {
+        if (!(value instanceof String word)
+                || node.extraction().kind() != Extraction.Kind.FIELD
+                || node.extraction().propertyPath().size() != 1) {
+            return null;
+        }
+        String field = node.extraction().propertyPath().get(0);
+        Set<String> allowed = STATE_ENUMS.get(field);
+        if (allowed == null || allowed.contains(word)) {
+            return null;
+        }
+        return Quality.uncertain(Quality.Reason.UNKNOWN_STATE,
+                field + " is \"" + word + "\", not in the schema enum " + allowed
+                        + "; kept as published, never normalised");
     }
 
     // ---- quality --------------------------------------------------------------
